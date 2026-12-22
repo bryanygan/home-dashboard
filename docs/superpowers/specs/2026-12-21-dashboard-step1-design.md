@@ -56,7 +56,9 @@ Coordinates, walk time (default 8 minutes), stops and routes, light IDs and cred
 - Firewall rule limited to the home network.
 
 ### Access
-No key by default: anyone on the home network can view and switch lights. An optional key still works. Light-changing requests require a custom header so other websites can't trigger them (builder's call).
+**Later (requested by the owner, not in step 1):** authentication between the iPad and the mini PC, so the dashboard is not open to everyone on the network. Step 1 should not make this harder: keep all data and actions under `/api`, so one check can cover them.
+
+Until then, no key by default: anyone on the home network can view and switch lights. An optional key still works. Light-changing requests require a custom header so other websites can't trigger them (builder's call).
 
 ## Done when
 - Automated tests cover outfit rules, departure and leave-by calculations, mode switching and the Pi-hole v6 client.
