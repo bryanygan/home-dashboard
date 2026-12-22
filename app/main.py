@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from app.auth import verify_api_key
 from app.cache import cache
 from app.config import Settings, settings
+from app.safe import redact
 from app.routes import dashboard, health, lights
 from app.routes import network as network_routes
 from app.routes import pihole as pihole_routes
@@ -48,8 +49,9 @@ async def _refresh_loop(
         except asyncio.CancelledError:
             break
         except Exception as e:
-            log.warning("Refresh %s failed: %s", key, e)
-            cache.set_error(key, str(e) or type(e).__name__)
+            message = redact(str(e) or type(e).__name__)
+            log.warning("Refresh %s failed: %s", key, message)
+            cache.set_error(key, message)
             wait = retry or min(interval, 60)  # e.g. booted before the router
         await asyncio.sleep(wait)
 

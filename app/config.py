@@ -67,8 +67,11 @@ class Settings:
         "T5:20643:283,21:20976:6059,42:20976:6059"
     ).split(",")
 
-    # --- Todos ---
-    TODOS_FILE_PATH: str = os.getenv("TODOS_FILE_PATH", "/home/pi/todos.json")
+    # --- Your day (each is optional; blank hides its panel) ---
+    CALENDAR_URLS: list[str] = _csv_list("CALENDAR_URLS")
+    CANVAS_FEED_URL: str = os.getenv("CANVAS_FEED_URL", "")
+    TODOIST_TOKEN: str = os.getenv("TODOIST_TOKEN", "")
+    DASHBOARD_PASSCODE: str = os.getenv("DASHBOARD_PASSCODE", "")
 
     # --- Scene light IDs (comma-separated Homebridge uniqueIds) ---
     SCENE_ALL_ON_IDS: list[str] = _csv_list("SCENE_ALL_ON_IDS")
@@ -80,7 +83,9 @@ class Settings:
     REFRESH_PIHOLE: int = int(os.getenv("REFRESH_PIHOLE", "30"))
     REFRESH_NETWORK: int = int(os.getenv("REFRESH_NETWORK", "60"))
     REFRESH_WEATHER: int = int(os.getenv("REFRESH_WEATHER", "3600"))
-    REFRESH_TODOS: int = int(os.getenv("REFRESH_TODOS", "30"))
+    REFRESH_TODOS: int = int(os.getenv("REFRESH_TODOS", "60"))
+    REFRESH_CALENDAR: int = int(os.getenv("REFRESH_CALENDAR", "300"))
+    REFRESH_CANVAS: int = int(os.getenv("REFRESH_CANVAS", "900"))
 
     # --- Validation ---
     _REQUIRED = {
