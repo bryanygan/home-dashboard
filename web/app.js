@@ -1,5 +1,5 @@
 import {
-  mode, nextSwitch, isStale, clockText, countdown, pollOutdated, makeGate, leaveText, gameDetail,
+  mode, nextSwitch, isStale, clockText, countdown, pollOutdated, makeGate, leaveText, gameDetail, upcoming, dueText,
 } from "./logic.js";
 
 const $ = (id) => document.getElementById(id);
@@ -20,9 +20,29 @@ async function api(path, method = "GET") {
   if (key) headers["X-API-KEY"] = key;
   if (method !== "GET") headers["X-SmartPanel"] = "1";
   const resp = await fetch(path, { method, headers, cache: "no-store", signal: AbortSignal.timeout(20000) });
+  if (resp.status === 401) signedOut();
   if (!resp.ok) throw new Error(`${resp.status}`);
   return resp.json();
 }
+
+// ---- Sign-in -------------------------------------------------------------
+function signedOut() {
+  for (const name of Object.keys(state)) delete state[name]; // nothing personal stays behind the form
+  $("signin").hidden = false;
+  render();
+}
+
+$("signin").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const resp = await fetch("/api/session", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-SmartPanel": "1" },
+    body: JSON.stringify({ passcode: $("passcode").value }),
+  }).catch(() => null);
+  if (resp?.ok) return location.reload();
+  $("signin-error").textContent = resp?.status === 429 ? "Too many tries. Wait a minute."
+    : resp ? "Wrong passcode" : "Can't reach the hub";
+});
 
 // ---- State: the last good answer is kept when a request fails ------------
 const state = {};
@@ -37,7 +57,9 @@ async function poll(name, path, every) {
   const started = Date.now();
   try {
     const answer = await api(path);
-    if (name !== "lights" || !pollOutdated(started, lightsBusy, lightsWritten)) state[name] = answer;
+    const outdated = (name === "lights" && pollOutdated(started, lightsBusy, lightsWritten))
+      || (name === "todos" && pollOutdated(started, todosBusy, todosWritten));
+    if (!outdated && !wiped()) state[name] = answer;
     fetchedAt[name] = Date.now();
     failed[name] = false;
   } catch {
@@ -62,17 +84,24 @@ $("clock").addEventListener("click", () => {
 });
 
 function renderClock(now) {
-  document.body.className = mode(now, override);
+  const has = [
+    panels.length && "has-day",
+    (panels.includes("calendar") || panels.includes("todos")) && "has-today",
+    panels.includes("canvas") && "has-canvas",
+  ].filter(Boolean);
+  document.body.className = [mode(now, override), ...has].join(" ");
   $("time").textContent = clockText(now);
   $("date").textContent = now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 }
 
 // ---- Panels --------------------------------------------------------------
+let panels = [];
+const wiped = () => !$("signin").hidden;
 const degrees = (v) => (v == null ? "–" : `${Math.round(v)}°`);
 
 function renderWeather() {
   const w = state.weather?.data;
-  const night = document.body.className === "night";
+  const night = document.body.classList.contains("night");
   $("weather-stale").textContent = staleText("weather", 3 * 3600);
   if (!w) {
     for (const id of ["temp", "range", "wear", "note"]) $(id).textContent = "";
@@ -114,7 +143,7 @@ function renderLights() {
   const stale = staleText("lights", 60);
   $("lights-stale").textContent = stale;
   $("lights-error").textContent = lightError;
-  const night = document.body.className === "night";
+  const night = document.body.classList.contains("night");
   if (!changed("lights", JSON.stringify([night, stale, lights]))) return;
   const on = lights.filter((l) => l.on);
   // By day, only what was left on; at night, everything.
@@ -219,6 +248,120 @@ function renderScores() {
   $("scores-list").replaceChildren(...(nodes.length ? nodes : [el("div", "sub", "No game today")]));
 }
 
+function row(...children) {
+  const node = el("div", "row");
+  node.append(...children);
+  return node;
+}
+
+function renderToday() {
+  const hasCalendar = panels.includes("calendar");
+  const hasTodos = panels.includes("todos");
+  $("today").hidden = !(hasCalendar || hasTodos);
+  $("events-block").hidden = !hasCalendar;
+  $("todos-block").hidden = !hasTodos;
+  const now = new Date();
+
+  const calendar = state.calendar?.data;
+  const calendarStale = staleText("calendar", 900);
+  $("calendar-stale").textContent = calendarStale;
+  const events = upcoming(calendar?.today ?? [], now.getTime());
+  if (changed("events", JSON.stringify([events, calendarStale, Boolean(calendar)]))) {
+    const nodes = events.map((e) => row(
+      el("span", "when", e.all_day ? "All day" : at(e.start)), el("span", "grow", e.title),
+    ));
+    const empty = calendar ? "Nothing else today" : "Calendar not available";
+    $("events-list").replaceChildren(...(nodes.length ? nodes : [el("div", "sub", empty)]));
+  }
+
+  const todos = state.todos?.data;
+  const todosStale = staleText("todos", 300);
+  $("todos-stale").textContent = todosStale;
+  $("todos-error").textContent = todoError;
+  const items = todos?.items ?? [];
+  const labels = items.map((t) => (t.due ? dueText(t.due, t.has_time, now) : ""));
+  if (changed("todos", JSON.stringify([items, labels, todosStale, Boolean(todos)]))) {
+    const nodes = items.map((t, i) => {
+      const tick = el("button", "tick");
+      tick.type = "button";
+      tick.setAttribute("aria-label", `Complete ${t.content}`);
+      tick.onclick = () => completeTodo(t);
+      const label = el("span", labels[i] === "Overdue" ? "overdue sub" : "sub", labels[i] === "Today" ? "" : labels[i]);
+      return row(tick, el("span", "grow", t.content), label);
+    });
+    const empty = todos ? "All done" : "Todoist not available";
+    $("todos-list").replaceChildren(...(nodes.length ? nodes : [el("div", "sub", empty)]));
+  }
+}
+
+let todoError = "";
+let todosBusy = 0;
+let todosWritten = 0;
+
+async function completeTodo(task) {
+  const items = state.todos?.data?.items;
+  if (!items) return;
+  const index = items.indexOf(task);
+  items.splice(index, 1); // show it at once
+  todoError = "";
+  todosBusy++;
+  render();
+  try {
+    await api(`/api/todos/${encodeURIComponent(task.id)}/complete`, "POST");
+  } catch {
+    items.splice(index, 0, task);
+    todoError = "Couldn't reach Todoist";
+    setTimeout(() => { todoError = ""; render(); }, 8000);
+  }
+  todosBusy--;
+  todosWritten = Date.now();
+  render();
+}
+
+let undo = null;
+
+async function setHidden(item, hidden) {
+  try {
+    await api(`/api/canvas/${encodeURIComponent(item.id)}/hide`, hidden ? "POST" : "DELETE");
+    state.canvas = await api("/api/canvas");
+    clearTimeout(undo?.timer);
+    undo = hidden ? { item, timer: setTimeout(() => { undo = null; render(); }, 10000) } : null;
+  } catch { /* the list stays as it was */ }
+  render();
+}
+
+function renderCanvas() {
+  $("canvas").hidden = !panels.includes("canvas");
+  const list = state.canvas?.data;
+  const stale = staleText("canvas", 2700);
+  $("canvas-stale").textContent = stale;
+  const now = new Date();
+  const items = list ?? [];
+  const labels = items.map((a) => dueText(a.due, !a.all_day, now));
+  if (!changed("canvas", JSON.stringify([items, labels, stale, Boolean(list), undo?.item.id]))) return;
+  const nodes = items.map((a, i) => {
+    const text = el("div", "grow");
+    const soon = labels[i] === "Overdue" || labels[i].startsWith("Today");
+    text.append(el("div", "", a.title), el("div", soon ? "warn" : "sub", [labels[i], a.course].filter(Boolean).join(", ")));
+    const done = el("button", "go", "Done");
+    done.type = "button";
+    done.onclick = () => setHidden(a, true);
+    return row(text, done);
+  });
+  const empty = list ? "Nothing due this week" : "Canvas not available";
+  $("canvas-list").replaceChildren(...(nodes.length ? nodes : [el("div", "sub", empty)]));
+  const back = el("button", "", "Undo");
+  back.type = "button";
+  back.onclick = () => setHidden(undo.item, false);
+  $("canvas-undo").replaceChildren(...(undo ? [back] : []));
+}
+
+function renderTomorrow() {
+  const first = state.calendar?.data?.tomorrow_first;
+  const night = document.body.classList.contains("night");
+  $("tomorrow-first").textContent = night && first ? `First tomorrow: ${at(first.start)} ${first.title}` : "";
+}
+
 function renderBanner() {
   const pihole = state.pihole;
   let text = "";
@@ -235,16 +378,35 @@ function render() {
   renderDepartures();
   renderGames();
   renderScores();
+  renderToday();
+  renderCanvas();
+  renderTomorrow();
   renderBanner();
 }
 
 // ---- Start ---------------------------------------------------------------
-poll("weather", "/api/weather/today", 60);
-poll("lights", "/api/lights", 5);
-poll("departures", "/api/departures", 15);
-poll("scores", "/api/scores", 15);
-poll("games", "/api/games", 10);
-poll("pihole", "/api/pihole", 60);
+async function start() {
+  try {
+    const session = await api("/api/session");
+    if (!session.signed_in) return signedOut(); // signing in reloads the page
+    panels = (await api("/api/config")).panels;
+  } catch {
+    setTimeout(start, 5000);
+    return;
+  }
+  poll("weather", "/api/weather/today", 60);
+  poll("lights", "/api/lights", 5);
+  poll("departures", "/api/departures", 15);
+  poll("scores", "/api/scores", 15);
+  poll("games", "/api/games", 10);
+  poll("pihole", "/api/pihole", 60);
+  if (panels.includes("calendar")) poll("calendar", "/api/calendar", 60);
+  if (panels.includes("canvas")) poll("canvas", "/api/canvas", 60);
+  if (panels.includes("todos")) poll("todos", "/api/todos", 15);
+}
+start();
+// Renews the sign-in cookie while the screen stays on
+setInterval(() => api("/api/session").catch(() => {}), 24 * 3600 * 1000);
 setInterval(render, 5000);
 render();
 

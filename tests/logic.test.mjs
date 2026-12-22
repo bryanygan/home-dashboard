@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  mode, nextSwitch, isStale, countdown, pollOutdated, makeGate, leaveText, gameDetail,
+  mode, nextSwitch, isStale, countdown, pollOutdated, makeGate, leaveText, gameDetail, upcoming, dueText,
 } from "../web/logic.js";
 
 const at = (h, m = 0) => new Date(2026, 11, 21, h, m);
@@ -65,4 +65,26 @@ test("a final from another day shows its date", () => {
   const game = (d) => ({ state: "post", detail: "Final", start: d.getTime() / 1000 });
   assert.equal(gameDetail(game(new Date(2026, 11, 19, 13)), now), "Final, Sat, Dec 19");
   assert.equal(gameDetail(game(new Date(2026, 11, 22, 1)), now), "Final");
+});
+
+test("ended events drop off, all-day ones stay", () => {
+  const now = new Date(2026, 11, 22, 12, 0).getTime();
+  const s = now / 1000;
+  const list = [
+    { title: "done", start: s - 7200, end: s - 3600, all_day: false },
+    { title: "now", start: s - 60, end: s + 60, all_day: false },
+    { title: "all", start: s - 40000, end: s + 40000, all_day: true },
+  ];
+  assert.deepEqual(upcoming(list, now).map((e) => e.title), ["now", "all"]);
+});
+
+test("due labels", () => {
+  const now = new Date(2026, 11, 22, 12, 0); // Tuesday
+  const s = (d, h = 0) => new Date(2026, 11, d, h).getTime() / 1000;
+  assert.equal(dueText(s(22), false, now), "Today");
+  assert.equal(dueText(s(22, 17), true, now), "Today 5:00");
+  assert.equal(dueText(s(23), false, now), "Tomorrow");
+  assert.equal(dueText(s(25), false, now), "Fri");
+  assert.equal(dueText(s(22, 9), true, now), "Overdue");
+  assert.equal(dueText(s(20), false, now), "Overdue");
 });

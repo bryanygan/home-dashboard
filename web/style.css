@@ -77,3 +77,35 @@ body.night .light { min-height: 76px; }
 .score.behind { color: var(--muted); }
 
 #banner { position: fixed; left: 24px; right: 24px; bottom: 4px; text-align: center; font-size: 13px; color: #ffb454; }
+
+/* Your day. Panels exist only for the sources you've set up. */
+[hidden] { display: none !important; }
+body.night #today, body.night #canvas { display: none; }
+body.day.has-day {
+  --areas: "now now lights" "departures today canvas" "game today canvas";
+  --columns: 1fr 1.15fr 1fr;
+  --rows: 200px 1.25fr 1fr;
+}
+body.day.has-day #scores { display: none; }
+body.day.has-day:not(.has-canvas) { --areas: "now now lights" "departures today today" "game today today"; }
+body.day.has-day:not(.has-today) { --areas: "now now lights" "departures canvas canvas" "game canvas canvas"; }
+#today { grid-area: today; display: flex; flex-direction: column; gap: 14px; }
+#canvas { grid-area: canvas; display: flex; flex-direction: column; }
+#today > div, #canvas-list { min-height: 0; overflow-y: auto; }
+#canvas-list { flex: 1; }
+#today #events-block { flex: 0 1 auto; max-height: 55%; }
+#today #todos-block { flex: 1 1 0; }
+#today .row, #canvas .row { padding: 6px 0; font-size: 17px; }
+#today .when { min-width: 56px; color: var(--muted); font-size: 15px; }
+.tick { flex: none; width: 44px; height: 44px; margin: -6px 0; display: flex; align-items: center; justify-content: center; }
+.tick::before { content: ""; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--muted); }
+#canvas .go { min-width: 64px; }
+#canvas .row .grow { white-space: normal; }
+/* The day's shorter game card fits two */
+body.day.has-day #game-list .game:nth-child(n+3):not(.today) { display: none; }
+.overdue { color: #ffb454; }
+#canvas-undo button { min-height: 44px; text-decoration: underline; }
+
+#signin { position: fixed; inset: 0; z-index: 2; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+#signin input { font: inherit; font-size: 24px; width: 280px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--muted); background: var(--card); color: var(--text); -webkit-user-select: text; user-select: text; }
+#signin .go { min-width: 280px; }
