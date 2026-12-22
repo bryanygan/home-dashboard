@@ -6,6 +6,7 @@ import logging
 import httpx
 
 from app.config import settings
+from app.services import outfit
 
 log = logging.getLogger(__name__)
 
@@ -24,13 +25,15 @@ async def fetch_today(client: httpx.AsyncClient) -> dict:
     params = {
         "latitude": settings.WEATHER_LAT,
         "longitude": settings.WEATHER_LON,
-        "current": "temperature_2m",
+        "current": "temperature_2m,apparent_temperature,wind_speed_10m,weather_code",
+        "hourly": "precipitation_probability,weather_code",
         "daily": (
             "temperature_2m_max,temperature_2m_min,"
             "precipitation_probability_max,sunrise,sunset"
         ),
         "timezone": settings.TZ,
-        "forecast_days": "1",
+        "forecast_days": "2",
+        "wind_speed_unit": "mph",
     }
     resp = await client.get(OPEN_METEO_URL, params=params)
     resp.raise_for_status()
@@ -38,14 +41,44 @@ async def fetch_today(client: httpx.AsyncClient) -> dict:
 
     daily = data.get("daily", {})
     current = data.get("current", {})
+    hourly = data.get("hourly", {})
+
+    def day(key: str, i: int):
+        values = daily.get(key) or []
+        return values[i] if i < len(values) else None
+
+    # The next 12 hours, starting with the current one
+    this_hour = (current.get("time") or "")[:13]
+    hours = [
+        {"time": t, "precip_probability": p, "code": c}
+        for t, p, c in zip(
+            hourly.get("time", []),
+            hourly.get("precipitation_probability", []),
+            hourly.get("weather_code", []),
+        )
+        if t[:13] >= this_hour
+    ][:12]
+
+    feels = c_to_f(current.get("apparent_temperature"))
+    wind = current.get("wind_speed_10m")
+    wear, note = outfit.advise(feels, wind, hours)
 
     return {
         "current_temp_f": c_to_f(current.get("temperature_2m")),
-        "high_f": c_to_f(daily.get("temperature_2m_max", [None])[0]),
-        "low_f": c_to_f(daily.get("temperature_2m_min", [None])[0]),
-        "precip_probability": daily.get(
-            "precipitation_probability_max", [None]
-        )[0],
-        "sunrise": daily.get("sunrise", [None])[0],
-        "sunset": daily.get("sunset", [None])[0],
+        "feels_like_f": feels,
+        "wind_mph": wind,
+        "code": current.get("weather_code"),
+        "high_f": c_to_f(day("temperature_2m_max", 0)),
+        "low_f": c_to_f(day("temperature_2m_min", 0)),
+        "precip_probability": day("precipitation_probability_max", 0),
+        "sunrise": day("sunrise", 0),
+        "sunset": day("sunset", 0),
+        "hourly": hours,
+        "tomorrow": {
+            "high_f": c_to_f(day("temperature_2m_max", 1)),
+            "low_f": c_to_f(day("temperature_2m_min", 1)),
+            "precip_probability": day("precipitation_probability_max", 1),
+        },
+        "wear": wear,
+        "note": note,
     }
