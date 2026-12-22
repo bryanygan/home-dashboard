@@ -206,3 +206,112 @@ def test_expired_access_token_is_renewed_once():
     fake = Fake(api=api)
     assert run(fake, spotify.snapshot)["status"] == "ok"
     assert len(fake.tokens()) == 2
+
+
+# --- controls and routes -------------------------------------------------
+from fastapi.testclient import TestClient
+
+from app import main
+from app.routes import spotify as routes
+
+H = {"X-SmartPanel": "1"}
+
+
+@pytest.mark.parametrize("args,method,path,query,body", [
+    (("play", "pc"), "PUT", "/v1/me/player/play", {"device_id": "pc"}, None),
+    (("play", "pc", "spotify:playlist:x"), "PUT", "/v1/me/player/play", {"device_id": "pc"}, {"context_uri": "spotify:playlist:x"}),
+    (("pause",), "PUT", "/v1/me/player/pause", {}, None),
+    (("next",), "POST", "/v1/me/player/next", {}, None),
+    (("previous",), "POST", "/v1/me/player/previous", {}, None),
+    (("volume", None, None, 30), "PUT", "/v1/me/player/volume", {"volume_percent": "30"}, None),
+    (("transfer", "ph"), "PUT", "/v1/me/player", {}, {"device_ids": ["ph"]}),
+])
+def test_controls_send_the_right_request(args, method, path, query, body):
+    signed_in()
+    fake = Fake()
+    run(fake, lambda c: spotify.control(c, *args))
+    sent = fake.requests[-1]
+    assert (sent.method, sent.url.path, dict(sent.url.params)) == (method, path, query)
+    assert (json.loads(sent.content) if sent.content else None) == body
+
+
+@pytest.fixture
+def web(monkeypatch):
+    signed_in()
+    routes.reset()
+
+    def build(fake):
+        main.app.state.http = httpx.AsyncClient(transport=httpx.MockTransport(fake))
+        return TestClient(main.app)
+
+    return build
+
+
+@pytest.mark.parametrize("status,detail", [
+    (404, "Open Spotify on your PC or phone"),
+    (403, "Spotify won't allow that here"),
+    (429, "Spotify is busy, try again"),
+    (500, "Couldn't reach Spotify"),
+])
+def test_control_failure_messages(web, status, detail):
+    client = web(Fake(api=lambda r: httpx.Response(status)))
+    resp = client.post("/api/spotify/play", headers=H, json={"device_id": "gone"})
+    assert (resp.status_code, resp.json()["detail"]) == (502, detail)
+
+
+def test_signed_out_control_is_409(web, tmp_path):
+    (tmp_path / "spotify.json").unlink()
+    assert web(Fake()).post("/api/spotify/next", headers=H).status_code == 409
+
+
+def test_bad_action_percent_and_uri_rejected(web):
+    fake = Fake()
+    client = web(fake)
+    assert client.post("/api/spotify/delete", headers=H).status_code == 404
+    assert client.post("/api/spotify/volume", headers=H, json={"percent": 101}).status_code == 422
+    assert client.post("/api/spotify/volume", headers=H).status_code == 422
+    assert client.post("/api/spotify/transfer", headers=H).status_code == 422
+    assert client.post("/api/spotify/play", headers=H, json={"context_uri": "http://x"}).status_code == 422
+    assert fake.requests == []
+
+
+def test_get_is_reused_until_a_control(web):
+    fake = Fake(devices=[PC])
+    client = web(fake)
+    states = lambda: sum(r.url.path == "/v1/me/player/devices" for r in fake.requests)
+    assert client.get("/api/spotify").json()["data"]["status"] == "ok"
+    client.get("/api/spotify")
+    assert states() == 1
+    assert client.post("/api/spotify/next", headers=H).status_code == 200
+    client.get("/api/spotify")
+    assert states() == 2
+
+
+def test_get_keeps_last_data_on_failure(web, monkeypatch):
+    broken = []
+    client = web(Fake(devices=[PC], api=lambda r: httpx.Response(500) if broken else None))
+    first = client.get("/api/spotify").json()
+    broken.append(1)
+    monkeypatch.setattr(routes, "REUSE_SECONDS", 0)
+    later = client.get("/api/spotify").json()
+    assert later["data"] == first["data"] and later["updated_at"] == first["updated_at"]
+    assert later["error"] == "Couldn't reach Spotify"
+    assert "access-1" not in json.dumps(later) and "api.spotify.com" not in json.dumps(later)
+
+
+def test_config_reports_spotify(web, monkeypatch):
+    client = web(Fake())
+    assert client.get("/api/config").json()["spotify"] is True
+    monkeypatch.setattr(settings, "SPOTIFY_CLIENT_ID", "")
+    assert client.get("/api/config").json()["spotify"] is False
+    assert client.get("/api/spotify").json()["data"] is None
+
+
+def test_controls_need_header_and_signin(web, monkeypatch):
+    fake = Fake()
+    client = web(fake)
+    assert client.post("/api/spotify/next").status_code == 403
+    monkeypatch.setattr(settings, "DASHBOARD_PASSCODE", "1234")
+    assert client.post("/api/spotify/next", headers=H).status_code == 401
+    assert client.get("/api/spotify").status_code == 401
+    assert fake.requests == []

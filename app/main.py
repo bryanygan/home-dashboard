@@ -20,6 +20,7 @@ from app.routes import pihole as pihole_routes
 from app.routes import day
 from app.routes import weather as weather_routes
 from app.routes import session as session_routes
+from app.routes import spotify as spotify_routes
 from app.services import canvas, gcal, homebridge, network, pihole, scores, todos, transit, weather
 
 logging.basicConfig(
@@ -174,6 +175,7 @@ app.include_router(weather_routes.router)
 app.include_router(day.router)
 app.include_router(dashboard.router)
 app.include_router(session_routes.router)
+app.include_router(spotify_routes.router)
 # Mounted last so it never shadows /api or /healthz
 app.mount("/", StaticFiles(directory=Path(__file__).parent.parent / "web", html=True), name="web")
 
