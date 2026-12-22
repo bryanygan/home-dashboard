@@ -77,14 +77,6 @@ async def lifespan(app: FastAPI):
         ),
         asyncio.create_task(
             _refresh_loop(
-                "pihole",
-                lambda: pihole.fetch_status(client),
-                settings.REFRESH_PIHOLE,
-                initial_delay=1,
-            )
-        ),
-        asyncio.create_task(
-            _refresh_loop(
                 "network",
                 network.check_all,
                 settings.REFRESH_NETWORK,
@@ -129,6 +121,18 @@ async def lifespan(app: FastAPI):
             )
         ),
     ]
+
+    if settings.PIHOLE_APP_PASSWORD:  # optional: blank means no Pi-hole
+        tasks.append(
+            asyncio.create_task(
+                _refresh_loop(
+                    "pihole",
+                    lambda: pihole.fetch_status(client),
+                    settings.REFRESH_PIHOLE,
+                    initial_delay=1,
+                )
+            )
+        )
 
     # Placeholder for future fitness integration
     cache.set("fitness", {"placeholder": True})

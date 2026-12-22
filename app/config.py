@@ -85,7 +85,6 @@ class Settings:
     # --- Validation ---
     _REQUIRED = {
         "HOMEBRIDGE_PASSWORD": "Homebridge refresh will fail without credentials",
-        "PIHOLE_APP_PASSWORD": "Pi-hole v6 needs an app password",
     }
     _RECOMMENDED = {
         "WEATHER_LAT": "Weather data will be for lat=0/lon=0 (Gulf of Guinea)",

@@ -18,11 +18,10 @@ what to wear, lights, SEPTA departures from 30th Street, Sixers game nights and 
 
 2. Fill in `.env`:
    - `HOMEBRIDGE_URL=http://localhost:8581`, `HOMEBRIDGE_USERNAME`, `HOMEBRIDGE_PASSWORD`
-   - `PIHOLE_URL` (your Raspberry Pi's address) and `PIHOLE_APP_PASSWORD`
+   - Optional: `PIHOLE_URL` and `PIHOLE_APP_PASSWORD`, for a warning when Pi-hole is off or not responding. Leave the password blank to skip Pi-hole.
    - `LAT`, `LON`, `ROUTER_IP`, `WALK_MINUTES`
 3. In Homebridge, turn on **insecure mode** (Homebridge Settings). Without it lights can be read but not switched.
-4. In Pi-hole, create an app password: Settings, switch **Basic** to **Expert**, then Web interface / API.
-5. From an **administrator** PowerShell in the project folder:
+4. From an **administrator** PowerShell in the project folder:
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1
@@ -83,7 +82,7 @@ sudo nano /etc/smartpanel.env
 
 **Required values to change:**
 - `HOMEBRIDGE_PASSWORD` — your Homebridge UI login password
-- `PIHOLE_APP_PASSWORD` — a Pi-hole v6 app password
+- `PIHOLE_APP_PASSWORD` — optional Pi-hole v6 app password (blank turns Pi-hole off)
 - `LAT` / `LON` — your location coordinates
 - `ROUTER_IP` — your LAN gateway (check with `ip route | grep default`)
 
