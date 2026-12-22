@@ -11,12 +11,12 @@ from fastapi import Depends, FastAPI
 from app.auth import verify_api_key
 from app.cache import cache
 from app.config import Settings, settings
-from app.routes import health, lights
+from app.routes import dashboard, health, lights
 from app.routes import network as network_routes
 from app.routes import pihole as pihole_routes
 from app.routes import todos as todos_routes
 from app.routes import weather as weather_routes
-from app.services import homebridge, network, pihole, todos, weather
+from app.services import homebridge, network, pihole, todos, transit, weather
 
 logging.basicConfig(
     level=logging.INFO,
@@ -31,11 +31,13 @@ async def _refresh_loop(
     interval: int,
     timeout: float = 5.0,
     initial_delay: float = 0.0,
+    retry: int | None = None,
 ):
     """Generic background refresh: call *fetcher*, store result in cache."""
     if initial_delay:
         await asyncio.sleep(initial_delay)
     while True:
+        wait = interval
         try:
             data = await asyncio.wait_for(fetcher(), timeout=timeout)
             cache.set(key, data)
@@ -44,8 +46,9 @@ async def _refresh_loop(
             break
         except Exception as e:
             log.warning("Refresh %s failed: %s", key, e)
-            cache.set_error(key, str(e))
-        await asyncio.sleep(interval)
+            cache.set_error(key, str(e) or type(e).__name__)
+            wait = retry or interval
+        await asyncio.sleep(wait)
 
 
 @asynccontextmanager
@@ -103,6 +106,16 @@ async def lifespan(app: FastAPI):
                 initial_delay=0,
             )
         ),
+        asyncio.create_task(
+            _refresh_loop(
+                "departures",
+                lambda: transit.fetch_departures(client),
+                30,
+                timeout=300.0,  # the first run downloads the timetable
+                initial_delay=2,
+                retry=60,
+            )
+        ),
     ]
 
     # Placeholder for future fitness integration
@@ -138,6 +151,7 @@ app.include_router(pihole_routes.router)
 app.include_router(network_routes.router)
 app.include_router(weather_routes.router)
 app.include_router(todos_routes.router)
+app.include_router(dashboard.router)
 
 
 if __name__ == "__main__":
