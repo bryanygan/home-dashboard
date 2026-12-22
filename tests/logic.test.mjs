@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  mode, nextSwitch, isStale, countdown, pollOutdated, makeGate, leaveText, gameDetail, upcoming, dueText, takeOut, tomorrowText, progressPercent, pickDevice, renewText,
+  mode, nextSwitch, isStale, countdown, pollOutdated, makeGate, leaveText, gameDetail, upcoming, dueText, takeOut, tomorrowText, progressPercent, pickDevice, renewText, needsTransfer,
 } from "../web/logic.js";
 
 const at = (h, m = 0) => new Date(2026, 11, 21, h, m);
@@ -133,4 +133,11 @@ test("sign-in warning only in the last two weeks", () => {
   assert.equal(renewText(14), "Spotify sign-in ends in 14 days");
   assert.equal(renewText(1), "Spotify sign-in ends tomorrow");
   assert.equal(renewText(0), "Spotify sign-in ends today");
+});
+
+test("choosing a device moves anything that is playing, even without track details", () => {
+  assert.equal(needsTransfer({ playing: true, track: null }), true);
+  assert.equal(needsTransfer({ playing: false, track: { title: "x" } }), true);
+  assert.equal(needsTransfer({ playing: false, track: null }), false);
+  assert.equal(needsTransfer(undefined), false);
 });

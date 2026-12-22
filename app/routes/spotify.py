@@ -19,6 +19,7 @@ ACTIONS = {"play", "pause", "next", "previous", "volume", "transfer"}
 REUSE_SECONDS = 4.0
 _state: dict = {}
 _lock = asyncio.Lock()
+_controls = 0  # an answer asked for before a control is out of date
 
 
 def reset() -> None:
@@ -43,18 +44,21 @@ async def get_state(request: Request):
         return {"data": None, "updated_at": None, "error": "not set up"}
     async with _lock:  # two screens share one answer
         if time.monotonic() - _state.get("asked", -1e9) >= REUSE_SECONDS:
+            before = _controls
             try:
                 data = await spotify.snapshot(request.app.state.http)
                 _state.update(data=data, updated_at=time.time(), error=None)
             except Exception as e:
                 log.warning("Spotify failed: %s", redact(str(e) or type(e).__name__))
                 _state["error"] = spotify.UNREACHABLE
-            _state["asked"] = time.monotonic()
+            if before == _controls:
+                _state["asked"] = time.monotonic()
         return _entry()
 
 
 @router.post("/{action}")
 async def send(action: str, request: Request, command: Command | None = None):
+    global _controls
     if action not in ACTIONS or not settings.SPOTIFY_CLIENT_ID:
         raise HTTPException(status_code=404, detail="No such control")
     command = command or Command()
@@ -68,5 +72,6 @@ async def send(action: str, request: Request, command: Command | None = None):
     except spotify.SpotifyError as e:
         raise HTTPException(status_code=502, detail=str(e))
     finally:
+        _controls += 1
         _state.pop("asked", None)  # the next look must be fresh
     return {"ok": True}

@@ -315,3 +315,73 @@ def test_controls_need_header_and_signin(web, monkeypatch):
     assert client.post("/api/spotify/next", headers=H).status_code == 401
     assert client.get("/api/spotify").status_code == 401
     assert fake.requests == []
+
+
+def test_tap_during_a_poll_is_not_overwritten_by_the_old_state(web):
+    playing = [True]
+
+    async def scenario():
+        gate, waiting = asyncio.Event(), asyncio.Event()
+
+        async def handler(request):
+            path = request.url.path
+            if path == "/v1/me/player/pause":
+                playing[0] = False
+                return httpx.Response(204)
+            answer = Fake(player={"is_playing": playing[0], "device": PC}, devices=[PC])(request)
+            if path == "/v1/me/player/devices" and not waiting.is_set():
+                waiting.set()
+                await gate.wait()  # the poll is still out when the tap arrives
+            return answer
+
+        main.app.state.http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app), base_url="http://hub") as hub:
+            poll = asyncio.create_task(hub.get("/api/spotify"))
+            await waiting.wait()
+            await hub.post("/api/spotify/pause", headers=H)
+            gate.set()
+            await poll
+            return (await hub.get("/api/spotify")).json()
+
+    web(Fake())
+    assert asyncio.run(scenario())["data"]["playing"] is False
+
+
+def test_failed_save_keeps_the_new_token_and_saves_it_later(monkeypatch):
+    signed_in(at=1000.0)
+    real = spotify.save_token
+
+    def locked(*args):
+        raise OSError("locked")
+
+    monkeypatch.setattr(spotify, "save_token", locked)
+    used = []
+
+    def token(request):
+        used.append(parse_qs(request.content.decode())["refresh_token"][0])
+        n = len(used) + 1
+        return httpx.Response(200, json={"access_token": f"access-{n}", "expires_in": 0, "refresh_token": f"refresh-{n}"})
+
+    async def scenario(client):
+        await spotify.access_token(client)
+        await spotify.access_token(client)
+        monkeypatch.setattr(spotify, "save_token", real)
+        await spotify.access_token(client)
+
+    run(Fake(token=token), scenario)
+    assert used == ["refresh-1", "refresh-2", "refresh-3"]
+    assert spotify.read_token() == {"refresh_token": "refresh-4", "authorized_at": 1000.0}
+
+
+def test_refresh_does_not_overwrite_a_new_sign_in():
+    signed_in()
+
+    def token(request):
+        spotify.save_token("from-script", 5000.0)
+        return httpx.Response(200, json={"access_token": "access-1", "expires_in": 0, "refresh_token": "refresh-2"})
+
+    run(Fake(token=token), spotify.access_token)
+    assert spotify.read_token() == {"refresh_token": "from-script", "authorized_at": 5000.0}
+    fake = Fake()
+    run(fake, spotify.access_token)
+    assert parse_qs(fake.tokens()[0].content.decode())["refresh_token"] == ["from-script"]

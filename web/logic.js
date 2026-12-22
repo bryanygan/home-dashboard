@@ -109,3 +109,8 @@ export function renewText(days) {
   const when = days > 1 ? `in ${days} days` : days === 1 ? "tomorrow" : "today";
   return `Spotify sign-in ends ${when}`;
 }
+
+// An ad or private session plays without track details, and still has to move.
+export function needsTransfer(data) {
+  return Boolean(data?.playing || data?.track);
+}
