@@ -1,6 +1,9 @@
 import asyncio
 import base64
 import hashlib
+import socket
+import threading
+import time
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
@@ -56,3 +59,25 @@ def test_callback_needs_matching_state():
     assert login.code_from("/callback?code=abc&state=st", "st") == "abc"
     for path in ("/callback?code=abc&state=other", "/callback?error=access_denied&state=st", "/favicon.ico"):
         assert login.code_from(path, "st") is None
+
+
+def test_an_idle_browser_connection_does_not_block_sign_in(monkeypatch):
+    opened = []
+
+    def browser(url):
+        def visit():
+            idle = socket.create_connection(("127.0.0.1", 8888))  # browsers open spares
+            try:
+                opened.append(httpx.get("http://127.0.0.1:8888/callback?code=abc&state=st", timeout=15).status_code)
+            finally:
+                idle.close()
+
+        threading.Thread(target=visit, daemon=True).start()
+
+    monkeypatch.setattr(login.webbrowser, "open", browser)
+    started = time.monotonic()
+    result = []
+    worker = threading.Thread(target=lambda: result.append(login.wait_for_code("st", "http://x", 20)), daemon=True)
+    worker.start()
+    worker.join(12)
+    assert result == ["abc"] and time.monotonic() - started < 12

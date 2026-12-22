@@ -61,6 +61,8 @@ def wait_for_code(state: str, url: str, timeout: float = 300) -> str:
     result: dict = {}
 
     class Handler(BaseHTTPRequestHandler):
+        timeout = 5  # a browser's spare, silent connection must not block the real one
+
         def do_GET(self):
             result["code"] = code_from(self.path, state)
             self.send_response(200 if result["code"] else 400)

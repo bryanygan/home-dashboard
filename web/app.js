@@ -1,5 +1,5 @@
 import {
-  mode, nextSwitch, isStale, clockText, countdown, pollOutdated, makeGate, leaveText, gameDetail, upcoming, dueText, takeOut, tomorrowText, progressPercent, pickDevice, renewText,
+  mode, nextSwitch, isStale, clockText, countdown, pollOutdated, makeGate, leaveText, gameDetail, upcoming, dueText, takeOut, tomorrowText, progressPercent, pickDevice, renewText, needsTransfer,
 } from "./logic.js";
 
 const $ = (id) => document.getElementById(id);
@@ -478,7 +478,7 @@ function chip(text, on, onclick) {
 
 function chooseDevice(id) {
   chosenDevice = id;
-  if (state.spotify?.data?.track) sendSpotify("transfer", { device_id: id });
+  if (needsTransfer(state.spotify?.data)) sendSpotify("transfer", { device_id: id });
   else render();
 }
 

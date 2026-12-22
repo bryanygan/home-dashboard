@@ -60,16 +60,30 @@ def days_left(authorized_at: float, now: float) -> int:
     return max(0, math.ceil(SIGN_IN_DAYS - (now - authorized_at) / 86400))
 
 
+def _persist(refresh_token: str, authorized_at: float) -> bool:
+    try:
+        save_token(refresh_token, authorized_at)
+        return True
+    except OSError as e:
+        log.warning("Couldn't save the Spotify token, will retry: %s", type(e).__name__)
+        return False
+
+
 async def access_token(client: httpx.AsyncClient) -> str:
     # One at a time: Spotify retires the old refresh token when it issues a new one
     async with _lock:
         saved = read_token()
         if not saved:
             raise SignedOut()
-        refresh = saved["refresh_token"]
-        if _access.get("refresh") == refresh:
+        # "disk" is what the file held when we last looked; anything else there is a new sign-in
+        disk = saved["refresh_token"]
+        known = _access.get("disk") == disk
+        refresh = _access["refresh"] if known else disk
+        if known:
             if _access.get("rejected"):
                 raise SignedOut()
+            if refresh != disk and _persist(refresh, saved["authorized_at"]):
+                _access["disk"] = disk = refresh
             if time.monotonic() < _access["until"]:
                 return _access["token"]
         resp = await client.post(f"{ACCOUNTS}/api/token", data={
@@ -77,17 +91,20 @@ async def access_token(client: httpx.AsyncClient) -> str:
         }, timeout=10.0)
         if resp.status_code == 400 and "invalid_grant" in resp.text:
             _access.clear()
-            _access.update(refresh=refresh, rejected=True)
+            _access.update(disk=disk, refresh=refresh, rejected=True)
             log.warning("Spotify sign-in has ended; run scripts/spotify_login.py")
             raise SignedOut()
         resp.raise_for_status()
         body = resp.json()
         rotated = body.get("refresh_token") or refresh
-        if rotated != refresh:
-            save_token(rotated, saved["authorized_at"])
         _access.clear()
-        _access.update(refresh=rotated, token=body["access_token"],
+        _access.update(disk=disk, refresh=rotated, token=body["access_token"],
                        until=time.monotonic() + body.get("expires_in", 3600) - 60)
+        now_on_disk = read_token()
+        # Leave the file alone if the sign-in script replaced it while we were asking
+        unchanged = now_on_disk and now_on_disk["refresh_token"] == disk
+        if rotated != disk and unchanged and _persist(rotated, saved["authorized_at"]):
+            _access["disk"] = rotated
         return _access["token"]
 
 
