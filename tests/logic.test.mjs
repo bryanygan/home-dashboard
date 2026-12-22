@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  mode, nextSwitch, isStale, countdown, pollOutdated, makeGate, leaveText, gameDetail, upcoming, dueText, takeOut, tomorrowText,
+  mode, nextSwitch, isStale, countdown, pollOutdated, makeGate, leaveText, gameDetail, upcoming, dueText, takeOut, tomorrowText, progressPercent, pickDevice, renewText,
 } from "../web/logic.js";
 
 const at = (h, m = 0) => new Date(2026, 11, 21, h, m);
@@ -106,4 +106,31 @@ test("first tomorrow is only shown if it really is tomorrow, and marked if old",
   assert.equal(tomorrowText(event(23), now, "as of 2:12"), "First tomorrow: 10:00 Class (as of 2:12)");
   assert.equal(tomorrowText(event(17), now, ""), "");
   assert.equal(tomorrowText(null, now, ""), "");
+});
+
+test("progress moves on while playing and stays within the song", () => {
+  const track = { progress_ms: 50000, duration_ms: 200000 };
+  assert.equal(progressPercent(track, false, 10000), 25);
+  assert.equal(progressPercent(track, true, 10000), 30);
+  assert.equal(progressPercent(track, true, 999999), 100);
+  assert.equal(progressPercent(null, true, 0), 0);
+  assert.equal(progressPercent({ progress_ms: 5, duration_ms: 0 }, true, 0), 0);
+});
+
+test("play goes to the chosen device, else the active one, else the only one", () => {
+  const pc = { id: "pc", active: false };
+  const phone = { id: "ph", active: true };
+  assert.equal(pickDevice([pc, phone], "pc"), "pc");
+  assert.equal(pickDevice([pc, phone], "gone"), "ph");
+  assert.equal(pickDevice([pc], null), "pc");
+  assert.equal(pickDevice([pc, { id: "x", active: false }], null), null);
+  assert.equal(pickDevice([], null), null);
+});
+
+test("sign-in warning only in the last two weeks", () => {
+  assert.equal(renewText(15), "");
+  assert.equal(renewText(null), "");
+  assert.equal(renewText(14), "Spotify sign-in ends in 14 days");
+  assert.equal(renewText(1), "Spotify sign-in ends tomorrow");
+  assert.equal(renewText(0), "Spotify sign-in ends today");
 });
