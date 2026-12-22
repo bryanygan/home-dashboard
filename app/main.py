@@ -4,9 +4,11 @@ from __future__ import annotations
 import asyncio
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import httpx
 from fastapi import Depends, FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from app.auth import verify_api_key
 from app.cache import cache
@@ -161,6 +163,8 @@ app.include_router(network_routes.router)
 app.include_router(weather_routes.router)
 app.include_router(todos_routes.router)
 app.include_router(dashboard.router)
+# Mounted last so it never shadows /api or /healthz
+app.mount("/", StaticFiles(directory=Path(__file__).parent.parent / "web", html=True), name="web")
 
 
 if __name__ == "__main__":
