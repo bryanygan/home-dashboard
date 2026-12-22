@@ -10,6 +10,7 @@ import time
 
 import httpx
 
+from app.cache import cache
 from app.config import settings
 
 log = logging.getLogger(__name__)
@@ -127,6 +128,23 @@ async def fetch_accessories(client: httpx.AsyncClient) -> list[dict]:
     return lights
 
 
+def apply_state(ids: list[str], on: bool) -> None:
+    """Reflect a successful write in the cache without waiting for a refresh."""
+    for light in cache.get("lights")["data"] or []:
+        if light["uniqueId"] in ids:
+            light["on"] = on
+
+
+def lights_to_turn_off() -> list[str]:
+    """Cached lights that are on. Unlisted outlets and switches are never touched."""
+    filtered = bool(_get_light_names())
+    return [
+        light["uniqueId"]
+        for light in cache.get("lights")["data"] or []
+        if light["on"] and (filtered or light["type"] == "Lightbulb")
+    ]
+
+
 async def toggle_light(client: httpx.AsyncClient, unique_id: str) -> dict:
     """Toggle a single light and return its new state."""
     raw = await _authed_get(client, "/api/accessories")
@@ -146,6 +164,8 @@ async def toggle_light(client: httpx.AsyncClient, unique_id: str) -> dict:
         f"/api/accessories/{unique_id}",
         {"characteristicType": "On", "value": new_val},
     )
+
+    apply_state([unique_id], new_val)
 
     return {
         "uniqueId": unique_id,
@@ -176,6 +196,7 @@ async def set_lights(
             log.warning("Failed to set light %s to %s: %s", uid, on, e)
             failed_ids.append(uid)
             errors.append({"uniqueId": uid, "error": str(e)})
+    apply_state(success_ids, on)
     return {
         "success_ids": success_ids,
         "failed_ids": failed_ids,

@@ -50,18 +50,21 @@ async def _refresh_loop(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    client = httpx.AsyncClient(
+    client = httpx.AsyncClient(timeout=httpx.Timeout(10.0))
+    # Separate client so HOMEBRIDGE_VERIFY_TLS=false can't weaken other requests
+    hb_client = httpx.AsyncClient(
         timeout=httpx.Timeout(5.0),
         verify=settings.HOMEBRIDGE_VERIFY_TLS,
     )
     app.state.http = client
+    app.state.homebridge = hb_client
 
     # Stagger startup slightly so not everything hits at t=0
     tasks = [
         asyncio.create_task(
             _refresh_loop(
                 "lights",
-                lambda: homebridge.fetch_accessories(client),
+                lambda: homebridge.fetch_accessories(hb_client),
                 settings.REFRESH_LIGHTS,
                 initial_delay=0,
             )
@@ -118,6 +121,7 @@ async def lifespan(app: FastAPI):
         t.cancel()
     await asyncio.gather(*tasks, return_exceptions=True)
     await client.aclose()
+    await hb_client.aclose()
     log.info("SmartPanel shutdown complete")
 
 
