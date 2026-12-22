@@ -181,3 +181,41 @@ async def snapshot(client: httpx.AsyncClient) -> dict:
         ],
         "playlists": playlists,
     }
+
+
+class SpotifyError(Exception):
+    """A control failed; the message is for the screen."""
+
+
+_MESSAGES = {
+    404: "Open Spotify on your PC or phone",
+    403: "Spotify won't allow that here",
+    429: "Spotify is busy, try again",
+}
+UNREACHABLE = "Couldn't reach Spotify"
+
+
+async def control(
+    client: httpx.AsyncClient,
+    action: str,
+    device_id: str | None = None,
+    context_uri: str | None = None,
+    percent: int | None = None,
+) -> None:
+    device = {"device_id": device_id} if device_id else {}
+    method, path, kwargs = {
+        "play": ("PUT", "/me/player/play", {"params": device}),
+        "pause": ("PUT", "/me/player/pause", {"params": device}),
+        "next": ("POST", "/me/player/next", {"params": device}),
+        "previous": ("POST", "/me/player/previous", {"params": device}),
+        "volume": ("PUT", "/me/player/volume", {"params": {**device, "volume_percent": percent}}),
+        "transfer": ("PUT", "/me/player", {"json": {"device_ids": [device_id]}}),
+    }[action]
+    if action == "play" and context_uri:
+        kwargs["json"] = {"context_uri": context_uri}
+    try:
+        await call(client, method, path, **kwargs)
+    except httpx.HTTPStatusError as e:
+        raise SpotifyError(_MESSAGES.get(e.response.status_code, UNREACHABLE)) from None
+    except httpx.HTTPError:
+        raise SpotifyError(UNREACHABLE) from None

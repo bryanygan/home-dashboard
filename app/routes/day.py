@@ -25,7 +25,7 @@ def panels() -> list[str]:
 
 @router.get("/config")
 async def get_config():
-    return {"panels": panels()}
+    return {"panels": panels(), "spotify": bool(settings.SPOTIFY_CLIENT_ID)}
 
 
 @router.get("/calendar")

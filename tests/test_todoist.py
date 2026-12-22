@@ -75,4 +75,4 @@ def test_failure_keeps_it():
 def test_config_lists_only_configured(monkeypatch):
     monkeypatch.setattr(settings, "CANVAS_FEED_URL", "")
     monkeypatch.setattr(settings, "CALENDAR_URLS", ["https://x"])
-    assert TestClient(main.app).get("/api/config").json() == {"panels": ["calendar", "todos"]}
+    assert TestClient(main.app).get("/api/config").json() == {"panels": ["calendar", "todos"], "spotify": False}
