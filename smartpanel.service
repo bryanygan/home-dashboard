@@ -14,8 +14,8 @@ Restart=on-failure
 RestartSec=5
 
 # Memory guard — systemd will SIGTERM at MemoryMax
-MemoryHigh=60M
-MemoryMax=80M
+MemoryHigh=150M
+MemoryMax=200M
 
 StandardOutput=journal
 StandardError=journal

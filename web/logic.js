@@ -35,3 +35,29 @@ export function countdown(epochS, nowMs) {
   if (minutes <= 0) return "now";
   return minutes > 60 ? clockText(new Date(epochS * 1000)) : `${minutes} min`;
 }
+
+// A poll that overlaps a light tap would show the state from before the tap.
+export function pollOutdated(startedMs, writesInFlight, lastWriteDoneMs) {
+  return writesInFlight > 0 || startedMs <= lastWriteDoneMs;
+}
+
+// Rebuilding a button while it is being pressed loses the press.
+export function makeGate() {
+  const seen = new Map();
+  return (name, signature) => {
+    if (seen.get(name) === signature) return false;
+    seen.set(name, signature);
+    return true;
+  };
+}
+
+export function leaveText(plan, nowMs) {
+  if (plan.leave_now || plan.leave_by * 1000 < nowMs) return "Leave now";
+  return `Leave by ${clockText(new Date(plan.leave_by * 1000))}`;
+}
+
+export function gameDetail(game, now) {
+  const day = new Date(game.start * 1000);
+  if (game.state !== "post" || day.toDateString() === now.toDateString()) return game.detail;
+  return `${game.detail}, ${day.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}`;
+}

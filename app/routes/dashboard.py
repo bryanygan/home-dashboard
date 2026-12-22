@@ -24,7 +24,7 @@ async def get_scores():
 async def get_games(request: Request):
     games = (cache.get("scores")["data"] or {}).get("next_home", [])
     try:
-        tt = await timetable.load(request.app.state.http)
+        tt = await timetable.load(request.app.state.http, refresh=False)
     except Exception:
         tt = None  # still list the games, just without a plan
     return gameplan.describe(games, tt, clock.now(), settings.WALK_MINUTES)

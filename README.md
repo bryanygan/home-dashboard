@@ -191,8 +191,8 @@ REFRESH_TODOS=30      # Local file read; mtime-checked so no-ops are free
 # --workers 1 is already set in the systemd unit
 
 # systemd memory guard (already in smartpanel.service)
-# MemoryHigh=60M    # soft limit — systemd reclaims aggressively
-# MemoryMax=80M     # hard limit — SIGTERM if exceeded
+# MemoryHigh=150M   # soft limit — systemd reclaims aggressively
+# MemoryMax=200M    # hard limit — SIGTERM if exceeded
 ```
 
 ## Performance Verification
@@ -203,7 +203,7 @@ Run these on the Pi after starting SmartPanel:
 # 1. Is the process running?
 ps aux | grep uvicorn
 
-# 2. Memory usage (RSS) — target: <60 MB
+# 2. Memory usage (RSS) — target: <150 MB (the daily timetable update is the peak)
 ps -o pid,rss,vsz,comm -p $(pgrep -f "uvicorn app.main")
 # RSS column is in KB — divide by 1024 for MB
 
@@ -273,7 +273,7 @@ done | sort -rn | head -10
 # Run this every few minutes and compare
 ps -o pid,rss,vsz -p $(pgrep -f "uvicorn app.main")
 
-# If RSS exceeds 60 MB:
+# If RSS stays above 150 MB:
 # 1. Check REFRESH_* intervals aren't set too low (below safe defaults)
 # 2. Check if Homebridge is returning a huge accessory list
 #    curl -s http://localhost:8100/api/lights | python3 -c "import sys,json; print(len(json.load(sys.stdin)['data']))"

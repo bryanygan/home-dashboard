@@ -24,6 +24,7 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
+logging.getLogger("httpx").setLevel(logging.WARNING)
 log = logging.getLogger("smartpanel")
 
 
@@ -49,7 +50,7 @@ async def _refresh_loop(
         except Exception as e:
             log.warning("Refresh %s failed: %s", key, e)
             cache.set_error(key, str(e) or type(e).__name__)
-            wait = retry or interval
+            wait = retry or min(interval, 60)  # e.g. booted before the router
         await asyncio.sleep(wait)
 
 

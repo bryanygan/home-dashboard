@@ -1,4 +1,6 @@
-import { mode, nextSwitch, isStale, clockText, countdown } from "./logic.js";
+import {
+  mode, nextSwitch, isStale, clockText, countdown, pollOutdated, makeGate, leaveText, gameDetail,
+} from "./logic.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -26,9 +28,17 @@ async function api(path, method = "GET") {
 const state = {};
 const failed = {};
 
+const changed = makeGate();
+const fetchedAt = {};
+let lightsBusy = 0;
+let lightsWritten = 0;
+
 async function poll(name, path, every) {
+  const started = Date.now();
   try {
-    state[name] = await api(path);
+    const answer = await api(path);
+    if (name !== "lights" || !pollOutdated(started, lightsBusy, lightsWritten)) state[name] = answer;
+    fetchedAt[name] = Date.now();
     failed[name] = false;
   } catch {
     failed[name] = true;
@@ -78,7 +88,6 @@ function renderWeather() {
 }
 
 let lightError = "";
-let lightsBusy = 0;
 
 async function changeLight(path, ids, on) {
   const lights = state.lights?.data ?? [];
@@ -96,14 +105,17 @@ async function changeLight(path, ids, on) {
     setTimeout(() => { lightError = ""; render(); }, 8000);
   }
   lightsBusy--;
+  lightsWritten = Date.now();
   render();
 }
 
 function renderLights() {
   const lights = state.lights?.data ?? [];
-  $("lights-stale").textContent = staleText("lights", 60);
+  const stale = staleText("lights", 60);
+  $("lights-stale").textContent = stale;
   $("lights-error").textContent = lightError;
   const night = document.body.className === "night";
+  if (!changed("lights", JSON.stringify([night, stale, lights]))) return;
   const on = lights.filter((l) => l.on);
   // By day, only what was left on; at night, everything.
   const nodes = (night ? lights : on).map((l) => {
@@ -118,7 +130,7 @@ function renderLights() {
     all.type = "button";
     all.onclick = () => changeLight("/api/lights/all_off", on.filter((l) => l.type === "Lightbulb").map((l) => l.uniqueId), false);
     nodes.push(all);
-  } else if (!night && !staleText("lights", 60)) {
+  } else if (!night && !stale) {
     nodes.push(el("div", "sub", "All lights are off"));
   }
   $("lights-list").replaceChildren(...nodes);
@@ -154,11 +166,15 @@ async function setGoing(game) {
 
 function renderGames() {
   const games = Array.isArray(state.games) ? state.games : [];
-  const nodes = games.map((g) => {
+  const now = Date.now();
+  $("game-stale").textContent = failed.games && fetchedAt.games ? `as of ${clockText(new Date(fetchedAt.games))}` : "";
+  const leave = games.map((g) => (g.plan ? leaveText(g.plan, now) : ""));
+  if (!changed("games", JSON.stringify([games, leave, failed.games, Boolean(state.scores?.data)]))) return;
+  const nodes = games.map((g, i) => {
     const box = el("div", `game${g.today && g.going ? " today" : ""}`);
     const head = el("div", "row");
     const when = g.today
-      ? `Tonight ${at(g.start)}`
+      ? `Today ${at(g.start)}`
       : new Date(g.start * 1000).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
     const title = el("div", "grow");
     title.append(el("div", "", `vs ${g.opponent}`), el("div", "sub", when));
@@ -169,10 +185,11 @@ function renderGames() {
     box.append(head);
     if (g.plan) {
       const p = g.plan;
-      box.append(
-        el("div", "leave", p.leave_now ? "Leave now" : `Leave by ${at(p.leave_by)}`),
-        el("div", "sub", `L at ${at(p.l_departs)}, B at ${at(p.b_departs)}, arrive ${at(p.arrive)}`),
-      );
+      box.append(el("div", "leave", leave[i]));
+      // Once that L has gone, its times are no use
+      if (p.l_departs * 1000 > now) {
+        box.append(el("div", "sub", `L at ${at(p.l_departs)}, B at ${at(p.b_departs)}, arrive ${at(p.arrive)}`));
+      }
     }
     return box;
   });
@@ -190,7 +207,7 @@ function match(game) {
     line.append(el("span", "", side.name), el("b", "", started ? side.score : ""));
     box.append(line);
   }
-  box.append(el("div", "sub", game.detail));
+  box.append(el("div", "sub", gameDetail(game, new Date())));
   if (game.leaders.length) box.append(el("div", "sub", game.leaders.map((l) => `${l.name} ${l.text}`).join(", ")));
   return box;
 }

@@ -21,6 +21,9 @@ _token: str | None = None
 # Light ID filter + display-name overrides (loaded once at first refresh)
 _light_names: dict[str, str] | None = None
 
+# Recent writes {id: (on, when)}, so a refresh that began earlier can't undo them
+_recent: dict[str, tuple[bool, float]] = {}
+
 
 def _get_light_names() -> dict[str, str]:
     """Lazy-load light name map so config file is read after startup."""
@@ -92,6 +95,7 @@ async def fetch_accessories(client: httpx.AsyncClient) -> list[dict]:
     When LIGHT_IDS or LIGHT_CONFIG_PATH is set, only matching accessories
     are returned and display names are overridden where configured.
     """
+    started = time.monotonic()
     raw = await _authed_get(client, "/api/accessories")
     name_map = _get_light_names()
     filter_active = bool(name_map)
@@ -125,11 +129,17 @@ async def fetch_accessories(client: httpx.AsyncClient) -> list[dict]:
                 "room": acc.get("instance", {}).get("name"),
             }
         )
+    for light in lights:
+        written = _recent.get(light["uniqueId"])
+        if written and written[1] >= started:
+            light["on"] = written[0]
     return lights
 
 
 def apply_state(ids: list[str], on: bool) -> None:
     """Reflect a successful write in the cache without waiting for a refresh."""
+    now = time.monotonic()
+    _recent.update({uid: (on, now) for uid in ids})
     for light in cache.get("lights")["data"] or []:
         if light["uniqueId"] in ids:
             light["on"] = on

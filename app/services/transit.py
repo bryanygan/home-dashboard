@@ -5,7 +5,7 @@ import asyncio
 import html
 import logging
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import httpx
 
@@ -42,17 +42,37 @@ async def _delays(client: httpx.AsyncClient, route: str) -> dict[str, float]:
         return {}
 
 
+_SEVERITY = {"SEVERE": 0, "WARNING": 1}
+_SOON = timedelta(hours=12)
+
+
+def _when(raw: str | None) -> datetime | None:
+    try:
+        return datetime.fromisoformat(raw).replace(tzinfo=clock.tz())
+    except (TypeError, ValueError):
+        return None
+
+
 async def _alerts(client: httpx.AsyncClient, routes: set[str]) -> list[dict]:
+    """Current and upcoming alerts, most severe first."""
     try:
         resp = await client.get(ALERTS_URL, timeout=8.0)
         resp.raise_for_status()
+        now = clock.now()
         found = []
         for alert in resp.json():
             hit = routes & set(alert.get("routes") or [])
             text = html.unescape(re.sub(r"<[^>]+>", "", alert.get("subject") or "")).strip()
-            if hit and text:
-                found.append({"route": _name(sorted(hit)[0]), "text": text})
-        return found[:3]
+            start, end = _when(alert.get("start")), _when(alert.get("end"))
+            if not hit or not text or (end and end < now) or (start and start > now + _SOON):
+                continue
+            if alert.get("effect") == "DETOUR":
+                text = f"Detour: {text}"
+            if start and start > now:
+                text = f"From {start.strftime('%I %p').lstrip('0')}: {text}"
+            rank = _SEVERITY.get(alert.get("severity"), 2)
+            found.append((rank, {"route": _name(sorted(hit)[0]), "text": text}))
+        return [a for _, a in sorted(found, key=lambda f: f[0])][:3]
     except Exception as e:
         log.warning("Service alerts unavailable: %s", e)
         return []

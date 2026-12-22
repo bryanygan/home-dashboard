@@ -149,30 +149,60 @@ def _write(path: str, content: bytes, legs: list[str]) -> dict:
 
 
 _memo: tuple[str, float, dict | None] = ("", 0.0, None)
+_RETRY_AFTER = 15 * 60
+_failed: tuple[str, float] = ("", 0.0)
+_lock: tuple[asyncio.AbstractEventLoop, asyncio.Lock] | None = None
 
 
-async def load(client: httpx.AsyncClient, legs: list[str] | None = None) -> dict:
-    """Return the timetable, re-downloading daily. An old copy beats no copy."""
+def _get_lock() -> asyncio.Lock:
+    global _lock
+    loop = asyncio.get_running_loop()
+    if _lock is None or _lock[0] is not loop:
+        _lock = (loop, asyncio.Lock())
+    return _lock[1]
+
+
+async def _on_disk(path: str, legs: list[str]) -> tuple[dict | None, float]:
+    """The saved timetable if it covers these legs, and when it was written."""
     global _memo
+    mtime = os.path.getmtime(path) if os.path.exists(path) else 0.0
+    if _memo[0] != path or _memo[1] != mtime:
+        _memo = (path, mtime, await asyncio.to_thread(_read, path))
+    tt = _memo[2]
+    return (tt if tt is not None and set(legs) <= set(tt["legs"]) else None), mtime
+
+
+async def load(
+    client: httpx.AsyncClient, legs: list[str] | None = None, refresh: bool = True
+) -> dict:
+    """Return the timetable, re-downloading daily. An old copy beats no copy.
+
+    With refresh=False nothing is downloaded, so callers answering the screen never wait.
+    """
+    global _memo, _failed
     legs = legs or all_legs()
     path = os.path.join(settings.DATA_DIR, "timetable.json")
-    mtime = os.path.getmtime(path) if os.path.exists(path) else 0.0
-    if _memo[0] == path and _memo[1] == mtime:
-        old = _memo[2]
-    else:
-        old = await asyncio.to_thread(_read, path)
-    usable = old is not None and set(legs) <= set(old["legs"])
-    if usable and time.time() - mtime < _MAX_AGE:
-        _memo = (path, mtime, old)
+    if not refresh:
+        old, _ = await _on_disk(path, legs)
+        if old is None:
+            raise LookupError("timetable not downloaded yet")
         return old
-    try:
-        resp = await client.get(GTFS_URL, timeout=120.0, follow_redirects=True)
-        resp.raise_for_status()
-        tt = await asyncio.to_thread(_write, path, resp.content, legs)
-    except Exception as e:
-        if usable:
+    async with _get_lock():
+        old, mtime = await _on_disk(path, legs)
+        now = time.time()
+        if old is not None and (
+            now - mtime < _MAX_AGE or (_failed[0] == path and now - _failed[1] < _RETRY_AFTER)
+        ):
+            return old
+        try:
+            resp = await client.get(GTFS_URL, timeout=120.0, follow_redirects=True)
+            resp.raise_for_status()
+            tt = await asyncio.to_thread(_write, path, resp.content, legs)
+        except Exception as e:
+            if old is None:
+                raise
+            _failed = (path, now)
             log.warning("Timetable update failed, keeping the old one: %s", e)
             return old
-        raise
-    _memo = (path, os.path.getmtime(path), tt)
-    return tt
+        _memo = (path, os.path.getmtime(path), tt)
+        return tt
