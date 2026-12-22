@@ -73,6 +73,10 @@ class Settings:
     TODOIST_TOKEN: str = os.getenv("TODOIST_TOKEN", "")
     DASHBOARD_PASSCODE: str = os.getenv("DASHBOARD_PASSCODE", "")
 
+    # --- Spotify (blank client ID hides the panel) ---
+    SPOTIFY_CLIENT_ID: str = os.getenv("SPOTIFY_CLIENT_ID", "")
+    SPOTIFY_PLAYLISTS: list[str] = _csv_list("SPOTIFY_PLAYLISTS")
+
     # --- Scene light IDs (comma-separated Homebridge uniqueIds) ---
     SCENE_ALL_ON_IDS: list[str] = _csv_list("SCENE_ALL_ON_IDS")
     SCENE_MOVIE_OFF_IDS: list[str] = _csv_list("SCENE_MOVIE_OFF_IDS")
