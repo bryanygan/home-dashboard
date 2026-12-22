@@ -176,7 +176,8 @@ function renderGames() {
     }
     return box;
   });
-  const empty = failed.games ? "Games not available" : "No home games listed";
+  const empty = failed.games ? "Games not available"
+    : !state.scores?.data ? "Loading games" : "No home games listed";
   $("game-list").replaceChildren(...(nodes.length ? nodes : [el("div", "sub", empty)]));
 }
 
@@ -225,7 +226,7 @@ poll("weather", "/api/weather/today", 60);
 poll("lights", "/api/lights", 5);
 poll("departures", "/api/departures", 15);
 poll("scores", "/api/scores", 15);
-poll("games", "/api/games", 30);
+poll("games", "/api/games", 10);
 poll("pihole", "/api/pihole", 60);
 setInterval(render, 5000);
 render();

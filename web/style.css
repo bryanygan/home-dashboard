@@ -49,7 +49,7 @@ button:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
 body.night #time { font-size: 96px; }
 body.night #wear, body.night #note { display: none; }
 
-#lights-list { flex: 1; overflow-y: auto; display: grid; gap: 8px; align-content: start; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+#lights-list { flex: 1; overflow-y: auto; display: grid; gap: 8px; align-content: start; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
 .light { min-height: 48px; border-radius: 12px; background: #ffffff10; padding: 6px 8px; font-weight: 600; font-size: 16px; }
 .light.on { background: var(--accent); color: var(--on-accent); }
 .light.all { border: 1px solid var(--muted); background: none; }
