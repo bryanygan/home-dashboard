@@ -29,10 +29,17 @@ def _set_cookie(response: Response) -> None:
 @router.get("/session")
 async def status(request: Request, response: Response):
     required = bool(settings.DASHBOARD_PASSCODE or settings.API_KEY)
-    signed_in = not required or session.valid(request.cookies.get(session.COOKIE))
-    if required and signed_in:
+    by_cookie = session.valid(request.cookies.get(session.COOKIE))
+    by_key = bool(settings.API_KEY) and session.same(
+        request.headers.get("X-API-KEY", ""), settings.API_KEY
+    )
+    if by_cookie:
         _set_cookie(response)  # renew, so a device in use stays signed in
-    return {"required": required, "signed_in": signed_in}
+    return {
+        "required": required,
+        "signed_in": not required or by_cookie or by_key,
+        "passcode": bool(settings.DASHBOARD_PASSCODE),
+    }
 
 
 @router.post("/session")

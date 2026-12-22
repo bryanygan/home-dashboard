@@ -35,4 +35,8 @@ def assignments(calendar, now: datetime) -> list[dict]:
 
 
 async def fetch_assignments(client: httpx.AsyncClient) -> list[dict]:
-    return assignments(await ics.fetch(client, settings.CANVAS_FEED_URL), clock.now())
+    feed = await ics.fetch(client, settings.CANVAS_FEED_URL)
+    try:
+        return assignments(feed, clock.now())
+    except Exception:  # library errors can quote assignment text
+        raise RuntimeError("Canvas feed couldn't be read") from None

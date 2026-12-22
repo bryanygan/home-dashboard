@@ -75,3 +75,19 @@ export function dueText(epochS, hasTime, now) {
   if (days === 1) return "Tomorrow";
   return due.toLocaleDateString("en-US", { weekday: "short" });
 }
+
+// Removes by id (a refresh replaces the objects). Returns how to put it back, or null.
+export function takeOut(items, id) {
+  const index = items.findIndex((i) => i.id === id);
+  if (index < 0) return null;
+  const [item] = items.splice(index, 1);
+  return () => { items.splice(index, 0, item); };
+}
+
+export function tomorrowText(event, now, stale) {
+  if (!event) return "";
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const start = new Date(event.start * 1000);
+  if (start.toDateString() !== tomorrow.toDateString()) return "";
+  return `First tomorrow: ${clockText(start)} ${event.title}${stale ? ` (${stale})` : ""}`;
+}

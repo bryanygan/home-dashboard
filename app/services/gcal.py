@@ -20,6 +20,13 @@ def _local(value: date) -> datetime:
 
 
 def events(calendars: list, now: datetime) -> dict:
+    try:
+        return _events(calendars, now)
+    except Exception:  # library errors can quote event text
+        raise RuntimeError("Calendar events couldn't be read") from None
+
+
+def _events(calendars: list, now: datetime) -> dict:
     today = now.astimezone(clock.tz()).date()
     start = datetime.combine(today, time(), clock.tz())
     midnight = datetime.combine(today + timedelta(days=1), time(), clock.tz())

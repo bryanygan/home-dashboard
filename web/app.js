@@ -1,5 +1,5 @@
 import {
-  mode, nextSwitch, isStale, clockText, countdown, pollOutdated, makeGate, leaveText, gameDetail, upcoming, dueText,
+  mode, nextSwitch, isStale, clockText, countdown, pollOutdated, makeGate, leaveText, gameDetail, upcoming, dueText, takeOut, tomorrowText,
 } from "./logic.js";
 
 const $ = (id) => document.getElementById(id);
@@ -301,15 +301,15 @@ let todosWritten = 0;
 async function completeTodo(task) {
   const items = state.todos?.data?.items;
   if (!items) return;
-  const index = items.indexOf(task);
-  items.splice(index, 1); // show it at once
+  const putBack = takeOut(items, task.id); // show it at once
+  if (!putBack) return;
   todoError = "";
   todosBusy++;
   render();
   try {
     await api(`/api/todos/${encodeURIComponent(task.id)}/complete`, "POST");
   } catch {
-    items.splice(index, 0, task);
+    putBack();
     todoError = "Couldn't reach Todoist";
     setTimeout(() => { todoError = ""; render(); }, 8000);
   }
@@ -318,15 +318,26 @@ async function completeTodo(task) {
   render();
 }
 
-let undo = null;
+// Every recent "Done" stays undoable, newest first
+let undos = [];
 
 async function setHidden(item, hidden) {
   try {
     await api(`/api/canvas/${encodeURIComponent(item.id)}/hide`, hidden ? "POST" : "DELETE");
+  } catch {
+    return; // the list stays as it was
+  }
+  undos = undos.filter((u) => u.id !== item.id);
+  if (hidden) {
+    undos.unshift(item);
+    setTimeout(() => { undos = undos.filter((u) => u !== item); render(); }, 15000);
+    const entry = state.canvas;
+    if (entry?.data) takeOut(entry.data, item.id);
+  }
+  render();
+  try {
     state.canvas = await api("/api/canvas");
-    clearTimeout(undo?.timer);
-    undo = hidden ? { item, timer: setTimeout(() => { undo = null; render(); }, 10000) } : null;
-  } catch { /* the list stays as it was */ }
+  } catch { /* the next poll will catch up */ }
   render();
 }
 
@@ -338,7 +349,7 @@ function renderCanvas() {
   const now = new Date();
   const items = list ?? [];
   const labels = items.map((a) => dueText(a.due, !a.all_day, now));
-  if (!changed("canvas", JSON.stringify([items, labels, stale, Boolean(list), undo?.item.id]))) return;
+  if (!changed("canvas", JSON.stringify([items, labels, stale, Boolean(list), undos.map((u) => u.id)]))) return;
   const nodes = items.map((a, i) => {
     const text = el("div", "grow");
     const soon = labels[i] === "Overdue" || labels[i].startsWith("Today");
@@ -350,16 +361,18 @@ function renderCanvas() {
   });
   const empty = list ? "Nothing due this week" : "Canvas not available";
   $("canvas-list").replaceChildren(...(nodes.length ? nodes : [el("div", "sub", empty)]));
-  const back = el("button", "", "Undo");
-  back.type = "button";
-  back.onclick = () => setHidden(undo.item, false);
-  $("canvas-undo").replaceChildren(...(undo ? [back] : []));
+  $("canvas-undo").replaceChildren(...undos.slice(0, 2).map((item) => {
+    const back = el("button", "", `Undo ${item.title}`);
+    back.type = "button";
+    back.onclick = () => setHidden(item, false);
+    return back;
+  }));
 }
 
 function renderTomorrow() {
-  const first = state.calendar?.data?.tomorrow_first;
   const night = document.body.classList.contains("night");
-  $("tomorrow-first").textContent = night && first ? `First tomorrow: ${at(first.start)} ${first.title}` : "";
+  $("tomorrow-first").textContent = night
+    ? tomorrowText(state.calendar?.data?.tomorrow_first, new Date(), staleText("calendar", 900)) : "";
 }
 
 function renderBanner() {
@@ -388,7 +401,10 @@ function render() {
 async function start() {
   try {
     const session = await api("/api/session");
-    if (!session.signed_in) return signedOut(); // signing in reloads the page
+    if (!session.signed_in) {
+      if (!session.passcode) $("signin-error").textContent = "Set DASHBOARD_PASSCODE on the mini PC to sign in here";
+      return signedOut(); // signing in reloads the page
+    }
     panels = (await api("/api/config")).panels;
   } catch {
     setTimeout(start, 5000);

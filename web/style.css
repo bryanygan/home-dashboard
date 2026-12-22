@@ -101,8 +101,12 @@ body.day.has-day:not(.has-today) { --areas: "now now lights" "departures canvas 
 .tick::before { content: ""; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--muted); }
 #canvas .go { min-width: 64px; }
 #canvas .row .grow { white-space: normal; }
-/* The day's shorter game card fits two */
+/* The day's shorter cards: two games, or just today's; one line per alert */
 body.day.has-day #game-list .game:nth-child(n+3):not(.today) { display: none; }
+body.day.has-day #game-list:has(.today) .game:not(.today) { display: none; }
+body.day.has-day #departures .row { padding: 5px 0; }
+body.day.has-day .alert { padding-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#canvas-undo button { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .overdue { color: #ffb454; }
 #canvas-undo button { min-height: 44px; text-decoration: underline; }
 

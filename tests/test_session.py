@@ -24,14 +24,14 @@ def test_open_when_nothing_set(monkeypatch):
     monkeypatch.setattr(settings, "DASHBOARD_PASSCODE", "")
     client = TestClient(app)
     assert client.get("/api/lights").status_code == 200
-    assert client.get("/api/session").json() == {"required": False, "signed_in": True}
+    assert client.get("/api/session").json() == {"required": False, "signed_in": True, "passcode": False}
 
 
 def test_passcode_required():
     client = TestClient(app)
     assert client.get("/api/lights").status_code == 401
     assert client.get("/healthz").status_code == 200
-    assert client.get("/api/session").json() == {"required": True, "signed_in": False}
+    assert client.get("/api/session").json() == {"required": True, "signed_in": False, "passcode": True}
 
 
 def test_right_passcode_signs_in():
