@@ -91,3 +91,26 @@ export function tomorrowText(event, now, stale) {
   if (start.toDateString() !== tomorrow.toDateString()) return "";
   return `First tomorrow: ${clockText(start)} ${event.title}${stale ? ` (${stale})` : ""}`;
 }
+
+export function progressPercent(track, playing, sinceMs) {
+  if (!track?.duration_ms) return 0;
+  const done = track.progress_ms + (playing ? sinceMs : 0);
+  return Math.min(100, Math.max(0, (done / track.duration_ms) * 100));
+}
+
+export function pickDevice(devices, chosenId) {
+  const device = devices.find((d) => d.id === chosenId) ?? devices.find((d) => d.active)
+    ?? (devices.length === 1 ? devices[0] : null);
+  return device?.id ?? null;
+}
+
+export function renewText(days) {
+  if (days == null || days > 14) return "";
+  const when = days > 1 ? `in ${days} days` : days === 1 ? "tomorrow" : "today";
+  return `Spotify sign-in ends ${when}`;
+}
+
+// An ad or private session plays without track details, and still has to move.
+export function needsTransfer(data) {
+  return Boolean(data?.playing || data?.track);
+}
