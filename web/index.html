@@ -61,6 +61,31 @@
       <div id="canvas-undo"></div>
     </section>
 
+    <section class="card" id="spotify" hidden>
+      <h2>Spotify <span id="spotify-stale" class="stale"></span></h2>
+      <div id="sp-main">
+        <img id="sp-art" alt="" hidden>
+        <div id="sp-info">
+          <div id="sp-title"></div>
+          <div id="sp-artist" class="sub"></div>
+          <div id="sp-bar"><div></div></div>
+          <div id="sp-controls">
+            <button type="button" id="sp-previous" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+            <button type="button" id="sp-play" aria-label="Play"><svg viewBox="0 0 24 24"><path class="play" d="M7 4v16l13-8z"/><path class="pause" d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
+            <button type="button" id="sp-next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5l11 7-11 7z"/></svg></button>
+            <span id="sp-volume">
+              <button type="button" id="sp-quieter" aria-label="Volume down">−</button>
+              <span id="sp-level" class="sub"></span>
+              <button type="button" id="sp-louder" aria-label="Volume up">+</button>
+            </span>
+          </div>
+        </div>
+      </div>
+      <div id="sp-devices" class="chips"></div>
+      <div id="sp-playlists" class="chips"></div>
+      <div id="sp-message" class="warn" role="status"></div>
+    </section>
+
     <section class="card" id="scores">
       <h2>Scores <span id="scores-stale" class="stale"></span></h2>
       <div id="scores-list"></div>

@@ -1,5 +1,5 @@
 import {
-  mode, nextSwitch, isStale, clockText, countdown, pollOutdated, makeGate, leaveText, gameDetail, upcoming, dueText, takeOut, tomorrowText,
+  mode, nextSwitch, isStale, clockText, countdown, pollOutdated, makeGate, leaveText, gameDetail, upcoming, dueText, takeOut, tomorrowText, progressPercent, pickDevice, renewText,
 } from "./logic.js";
 
 const $ = (id) => document.getElementById(id);
@@ -14,14 +14,18 @@ const el = (tag, cls, text) => {
 const keyInUrl = new URLSearchParams(location.hash.slice(1)).get("key");
 if (keyInUrl) localStorage.setItem("apiKey", keyInUrl);
 
-async function api(path, method = "GET") {
+async function api(path, method = "GET", body) {
   const headers = {};
   const key = localStorage.getItem("apiKey");
   if (key) headers["X-API-KEY"] = key;
   if (method !== "GET") headers["X-SmartPanel"] = "1";
-  const resp = await fetch(path, { method, headers, cache: "no-store", signal: AbortSignal.timeout(20000) });
+  if (body) headers["Content-Type"] = "application/json";
+  const resp = await fetch(path, { method, headers, body: body && JSON.stringify(body), cache: "no-store", signal: AbortSignal.timeout(20000) });
   if (resp.status === 401) signedOut();
-  if (!resp.ok) throw new Error(`${resp.status}`);
+  if (!resp.ok) {
+    const body = await resp.json().catch(() => ({}));
+    throw Object.assign(new Error(`${resp.status}`), { detail: body.detail });
+  }
   return resp.json();
 }
 
@@ -81,6 +85,7 @@ $("clock").addEventListener("click", () => {
   const now = new Date();
   override = { mode: mode(now, override) === "day" ? "night" : "day", until: nextSwitch(now) };
   render();
+  refreshSpotify();
 });
 
 function renderClock(now) {
@@ -88,6 +93,7 @@ function renderClock(now) {
     panels.length && "has-day",
     (panels.includes("calendar") || panels.includes("todos")) && "has-today",
     panels.includes("canvas") && "has-canvas",
+    hasSpotify && "has-spotify",
   ].filter(Boolean);
   document.body.className = [mode(now, override), ...has].join(" ");
   $("time").textContent = clockText(now);
@@ -96,6 +102,7 @@ function renderClock(now) {
 
 // ---- Panels --------------------------------------------------------------
 let panels = [];
+let hasSpotify = false;
 const wiped = () => !$("signin").hidden;
 const degrees = (v) => (v == null ? "–" : `${Math.round(v)}°`);
 
@@ -375,6 +382,149 @@ function renderTomorrow() {
     ? tomorrowText(state.calendar?.data?.tomorrow_first, new Date(), staleText("calendar", 900)) : "";
 }
 
+// ---- Spotify -------------------------------------------------------------
+let chosenDevice = null;
+let spotifyError = "";
+let spotifyErrorTimer;
+let spotifyBusy = 0;
+let spotifyWritten = 0;
+let spotifyAsking = false;
+
+const onNight = () => document.body.classList.contains("night");
+
+// Only asked for while it's on screen: Spotify limits how often.
+async function refreshSpotify() {
+  if (!hasSpotify || wiped()) return;
+  if (!onNight()) { failed.spotify = false; return; }
+  if (spotifyAsking) return;
+  spotifyAsking = true;
+  const started = Date.now();
+  try {
+    const answer = await api("/api/spotify");
+    if (!pollOutdated(started, spotifyBusy, spotifyWritten) && !wiped()) {
+      state.spotify = answer;
+      fetchedAt.spotify = Date.now();
+      const d = answer.data;
+      if (d && (d.playing || d.devices.some((x) => x.active && x.id === chosenDevice))) chosenDevice = null;
+    }
+    failed.spotify = false;
+  } catch {
+    failed.spotify = true;
+  }
+  spotifyAsking = false;
+  render();
+}
+
+function sayOnSpotify(text) {
+  spotifyError = text;
+  clearTimeout(spotifyErrorTimer);
+  spotifyErrorTimer = setTimeout(() => { spotifyError = ""; render(); }, 8000);
+  render();
+}
+
+async function sendSpotify(action, body, guess) {
+  const data = state.spotify?.data;
+  if (!data) return;
+  const before = structuredClone(data);
+  guess?.(data); // show it at once
+  spotifyError = "";
+  spotifyBusy++;
+  render();
+  try {
+    await api(`/api/spotify/${action}`, "POST", body);
+  } catch (e) {
+    if (state.spotify) state.spotify.data = before;
+    sayOnSpotify(e.detail || "Couldn't reach the hub");
+  }
+  spotifyBusy--;
+  spotifyWritten = Date.now();
+  render();
+  setTimeout(refreshSpotify, 800); // Spotify takes a moment to catch up
+}
+
+// Where a new "play" should go, or says why it can't
+function target() {
+  const devices = state.spotify?.data?.devices ?? [];
+  const id = pickDevice(devices, chosenDevice);
+  if (!id) sayOnSpotify(devices.length ? "Pick where to play" : "Open Spotify on your PC or phone");
+  return id;
+}
+
+$("sp-play").onclick = () => {
+  const data = state.spotify?.data;
+  if (data?.playing) return sendSpotify("pause", null, (d) => (d.playing = false));
+  const id = target();
+  if (id) sendSpotify("play", { device_id: id }, (d) => (d.playing = true));
+};
+$("sp-previous").onclick = () => sendSpotify("previous");
+$("sp-next").onclick = () => sendSpotify("next");
+
+function turn(step) {
+  const volume = state.spotify?.data?.device?.volume;
+  if (volume == null) return;
+  const percent = Math.min(100, Math.max(0, volume + step));
+  sendSpotify("volume", { percent }, (d) => (d.device.volume = percent));
+}
+$("sp-quieter").onclick = () => turn(-10);
+$("sp-louder").onclick = () => turn(10);
+
+function chip(text, on, onclick) {
+  const b = el("button", on ? "on" : "", text);
+  b.type = "button";
+  b.setAttribute("aria-pressed", on);
+  b.onclick = onclick;
+  return b;
+}
+
+function chooseDevice(id) {
+  chosenDevice = id;
+  if (state.spotify?.data?.track) sendSpotify("transfer", { device_id: id });
+  else render();
+}
+
+function playPlaylist(uri) {
+  const id = target();
+  if (id) sendSpotify("play", { device_id: id, context_uri: uri }, (d) => (d.playing = true));
+}
+
+function renderProgress() {
+  const data = state.spotify?.data;
+  const since = Date.now() - (fetchedAt.spotify ?? Date.now());
+  $("sp-bar").firstElementChild.style.width = `${progressPercent(data?.track, data?.playing, since)}%`;
+}
+
+function renderSpotify() {
+  $("spotify").hidden = !hasSpotify;
+  if (!hasSpotify || !onNight()) return;
+  const data = state.spotify?.data;
+  const stale = state.spotify ? staleText("spotify", 30) : "";
+  $("spotify-stale").textContent = stale || renewText(data?.expires_in_days);
+  const ready = data?.status === "ok";
+  for (const id of ["sp-main", "sp-devices", "sp-playlists"]) $(id).hidden = !ready;
+  let message = spotifyError;
+  if (data?.status === "signed_out") message = "Run scripts/spotify_login.py on the mini PC";
+  else if (!message && ready && !data.devices.length) message = "Open Spotify on your PC or phone";
+  else if (!message && !data && state.spotify) message = "Spotify not available";
+  $("sp-message").textContent = message;
+  if (!ready) return;
+
+  const { track, device, devices, playlists, playing } = data;
+  $("sp-title").textContent = track?.title ?? (playing ? "Something's playing" : "Nothing playing");
+  $("sp-artist").textContent = track?.artist ?? "";
+  $("sp-art").hidden = !track?.art;
+  if (track?.art && $("sp-art").getAttribute("src") !== track.art) $("sp-art").src = track.art;
+  $("sp-play").classList.toggle("playing", playing);
+  $("sp-play").setAttribute("aria-label", playing ? "Pause" : "Play");
+  $("sp-volume").hidden = device?.volume == null;
+  $("sp-level").textContent = device?.volume == null ? "" : `${device.volume}%`;
+  renderProgress();
+
+  const picked = pickDevice(devices, chosenDevice);
+  if (!changed("spotify", JSON.stringify([devices, playlists, picked]))) return;
+  $("sp-devices").replaceChildren(...devices.slice(0, 4).map((d) => chip(d.name, d.id === picked, () => chooseDevice(d.id))));
+  $("sp-playlists").replaceChildren(...playlists.map((p) => chip(p.name, false, () => playPlaylist(p.uri))));
+}
+
 function renderBanner() {
   const pihole = state.pihole;
   let text = "";
@@ -393,6 +543,7 @@ function render() {
   renderScores();
   renderToday();
   renderCanvas();
+  renderSpotify();
   renderTomorrow();
   renderBanner();
 }
@@ -405,7 +556,9 @@ async function start() {
       if (!session.passcode) $("signin-error").textContent = "Set DASHBOARD_PASSCODE on the mini PC to sign in here";
       return signedOut(); // signing in reloads the page
     }
-    panels = (await api("/api/config")).panels;
+    const config = await api("/api/config");
+    panels = config.panels;
+    hasSpotify = config.spotify;
   } catch {
     setTimeout(start, 5000);
     return;
@@ -419,11 +572,15 @@ async function start() {
   if (panels.includes("calendar")) poll("calendar", "/api/calendar", 60);
   if (panels.includes("canvas")) poll("canvas", "/api/canvas", 60);
   if (panels.includes("todos")) poll("todos", "/api/todos", 15);
+  render();
+  refreshSpotify();
 }
 start();
 // Renews the sign-in cookie while the screen stays on
 setInterval(() => api("/api/session").catch(() => {}), 24 * 3600 * 1000);
 setInterval(render, 5000);
+setInterval(refreshSpotify, 5000);
+setInterval(() => { if (onNight()) renderProgress(); }, 1000);
 render();
 
 // Reload once a night to pick up updates, but only if the hub is there to serve it.
