@@ -16,7 +16,7 @@ from app.routes import network as network_routes
 from app.routes import pihole as pihole_routes
 from app.routes import todos as todos_routes
 from app.routes import weather as weather_routes
-from app.services import homebridge, network, pihole, todos, transit, weather
+from app.services import homebridge, network, pihole, scores, todos, transit, weather
 
 logging.basicConfig(
     level=logging.INFO,
@@ -114,6 +114,15 @@ async def lifespan(app: FastAPI):
                 timeout=300.0,  # the first run downloads the timetable
                 initial_delay=2,
                 retry=60,
+            )
+        ),
+        asyncio.create_task(
+            _refresh_loop(
+                "scores",
+                lambda: scores.fetch_scores(client),
+                30,
+                timeout=45.0,
+                initial_delay=4,
             )
         ),
     ]
