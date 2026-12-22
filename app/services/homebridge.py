@@ -10,6 +10,7 @@ import time
 
 import httpx
 
+from app.cache import cache
 from app.config import settings
 
 log = logging.getLogger(__name__)
@@ -19,6 +20,9 @@ _token: str | None = None
 
 # Light ID filter + display-name overrides (loaded once at first refresh)
 _light_names: dict[str, str] | None = None
+
+# Recent writes {id: (on, when)}, so a refresh that began earlier can't undo them
+_recent: dict[str, tuple[bool, float]] = {}
 
 
 def _get_light_names() -> dict[str, str]:
@@ -91,6 +95,7 @@ async def fetch_accessories(client: httpx.AsyncClient) -> list[dict]:
     When LIGHT_IDS or LIGHT_CONFIG_PATH is set, only matching accessories
     are returned and display names are overridden where configured.
     """
+    started = time.monotonic()
     raw = await _authed_get(client, "/api/accessories")
     name_map = _get_light_names()
     filter_active = bool(name_map)
@@ -124,7 +129,30 @@ async def fetch_accessories(client: httpx.AsyncClient) -> list[dict]:
                 "room": acc.get("instance", {}).get("name"),
             }
         )
+    for light in lights:
+        written = _recent.get(light["uniqueId"])
+        if written and written[1] >= started:
+            light["on"] = written[0]
     return lights
+
+
+def apply_state(ids: list[str], on: bool) -> None:
+    """Reflect a successful write in the cache without waiting for a refresh."""
+    now = time.monotonic()
+    _recent.update({uid: (on, now) for uid in ids})
+    for light in cache.get("lights")["data"] or []:
+        if light["uniqueId"] in ids:
+            light["on"] = on
+
+
+def lights_to_turn_off() -> list[str]:
+    """Cached lights that are on. Unlisted outlets and switches are never touched."""
+    filtered = bool(_get_light_names())
+    return [
+        light["uniqueId"]
+        for light in cache.get("lights")["data"] or []
+        if light["on"] and (filtered or light["type"] == "Lightbulb")
+    ]
 
 
 async def toggle_light(client: httpx.AsyncClient, unique_id: str) -> dict:
@@ -146,6 +174,8 @@ async def toggle_light(client: httpx.AsyncClient, unique_id: str) -> dict:
         f"/api/accessories/{unique_id}",
         {"characteristicType": "On", "value": new_val},
     )
+
+    apply_state([unique_id], new_val)
 
     return {
         "uniqueId": unique_id,
@@ -176,6 +206,7 @@ async def set_lights(
             log.warning("Failed to set light %s to %s: %s", uid, on, e)
             failed_ids.append(uid)
             errors.append({"uniqueId": uid, "error": str(e)})
+    apply_state(success_ids, on)
     return {
         "success_ids": success_ids,
         "failed_ids": failed_ids,

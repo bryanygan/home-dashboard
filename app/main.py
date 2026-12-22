@@ -4,24 +4,27 @@ from __future__ import annotations
 import asyncio
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import httpx
 from fastapi import Depends, FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from app.auth import verify_api_key
 from app.cache import cache
 from app.config import Settings, settings
-from app.routes import health, lights
+from app.routes import dashboard, health, lights
 from app.routes import network as network_routes
 from app.routes import pihole as pihole_routes
 from app.routes import todos as todos_routes
 from app.routes import weather as weather_routes
-from app.services import homebridge, network, pihole, todos, weather
+from app.services import homebridge, network, pihole, scores, todos, transit, weather
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
+logging.getLogger("httpx").setLevel(logging.WARNING)
 log = logging.getLogger("smartpanel")
 
 
@@ -31,11 +34,13 @@ async def _refresh_loop(
     interval: int,
     timeout: float = 5.0,
     initial_delay: float = 0.0,
+    retry: int | None = None,
 ):
     """Generic background refresh: call *fetcher*, store result in cache."""
     if initial_delay:
         await asyncio.sleep(initial_delay)
     while True:
+        wait = interval
         try:
             data = await asyncio.wait_for(fetcher(), timeout=timeout)
             cache.set(key, data)
@@ -44,24 +49,28 @@ async def _refresh_loop(
             break
         except Exception as e:
             log.warning("Refresh %s failed: %s", key, e)
-            cache.set_error(key, str(e))
-        await asyncio.sleep(interval)
+            cache.set_error(key, str(e) or type(e).__name__)
+            wait = retry or min(interval, 60)  # e.g. booted before the router
+        await asyncio.sleep(wait)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    client = httpx.AsyncClient(
+    client = httpx.AsyncClient(timeout=httpx.Timeout(10.0))
+    # Separate client so HOMEBRIDGE_VERIFY_TLS=false can't weaken other requests
+    hb_client = httpx.AsyncClient(
         timeout=httpx.Timeout(5.0),
         verify=settings.HOMEBRIDGE_VERIFY_TLS,
     )
     app.state.http = client
+    app.state.homebridge = hb_client
 
     # Stagger startup slightly so not everything hits at t=0
     tasks = [
         asyncio.create_task(
             _refresh_loop(
                 "lights",
-                lambda: homebridge.fetch_accessories(client),
+                lambda: homebridge.fetch_accessories(hb_client),
                 settings.REFRESH_LIGHTS,
                 initial_delay=0,
             )
@@ -100,6 +109,25 @@ async def lifespan(app: FastAPI):
                 initial_delay=0,
             )
         ),
+        asyncio.create_task(
+            _refresh_loop(
+                "departures",
+                lambda: transit.fetch_departures(client),
+                30,
+                timeout=300.0,  # the first run downloads the timetable
+                initial_delay=2,
+                retry=60,
+            )
+        ),
+        asyncio.create_task(
+            _refresh_loop(
+                "scores",
+                lambda: scores.fetch_scores(client),
+                30,
+                timeout=45.0,
+                initial_delay=4,
+            )
+        ),
     ]
 
     # Placeholder for future fitness integration
@@ -118,6 +146,7 @@ async def lifespan(app: FastAPI):
         t.cancel()
     await asyncio.gather(*tasks, return_exceptions=True)
     await client.aclose()
+    await hb_client.aclose()
     log.info("SmartPanel shutdown complete")
 
 
@@ -134,6 +163,9 @@ app.include_router(pihole_routes.router)
 app.include_router(network_routes.router)
 app.include_router(weather_routes.router)
 app.include_router(todos_routes.router)
+app.include_router(dashboard.router)
+# Mounted last so it never shadows /api or /healthz
+app.mount("/", StaticFiles(directory=Path(__file__).parent.parent / "web", html=True), name="web")
 
 
 if __name__ == "__main__":

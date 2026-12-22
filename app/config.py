@@ -44,9 +44,9 @@ class Settings:
     LIGHT_IDS: list[str] = _csv_list("LIGHT_IDS")
     LIGHT_CONFIG_PATH: str = os.getenv("LIGHT_CONFIG_PATH", "")
 
-    # --- Pi-hole (v5 admin API) ---
+    # --- Pi-hole (v6 API) ---
     PIHOLE_URL: str = os.getenv("PIHOLE_URL", "http://localhost")
-    PIHOLE_API_TOKEN: str = os.getenv("PIHOLE_API_TOKEN", "")
+    PIHOLE_APP_PASSWORD: str = _env("PIHOLE_APP_PASSWORD", "PIHOLE_API_TOKEN")
 
     # --- Network checks ---
     ROUTER_IP: str = os.getenv("ROUTER_IP", "192.168.1.1")
@@ -56,7 +56,16 @@ class Settings:
     # --- Weather (Open-Meteo) ---
     WEATHER_LAT: str = _env("LAT", "WEATHER_LAT", default="0")
     WEATHER_LON: str = _env("LON", "WEATHER_LON", default="0")
-    TZ: str = os.getenv("TZ", "America/New_York")
+    TZ: str = _env("SMARTPANEL_TZ", "TZ", default="America/New_York")
+
+    # --- Dashboard ---
+    WALK_MINUTES: int = int(os.getenv("WALK_MINUTES", "8"))
+    DATA_DIR: str = os.getenv("DATA_DIR", "data")
+    # "route:from_stop:to_stop" — SEPTA stop IDs from 30th Street toward Center City
+    TRANSIT_LEGS: list[str] = _csv_list("TRANSIT_LEGS") or (
+        "L1:21532:1392,T1:20643:283,T2:20643:283,T3:20643:283,T4:20643:283,"
+        "T5:20643:283,21:20976:6059,42:20976:6059"
+    ).split(",")
 
     # --- Todos ---
     TODOS_FILE_PATH: str = os.getenv("TODOS_FILE_PATH", "/home/pi/todos.json")
@@ -76,7 +85,7 @@ class Settings:
     # --- Validation ---
     _REQUIRED = {
         "HOMEBRIDGE_PASSWORD": "Homebridge refresh will fail without credentials",
-        "PIHOLE_API_TOKEN": "Pi-hole stats may be incomplete without an API token",
+        "PIHOLE_APP_PASSWORD": "Pi-hole v6 needs an app password",
     }
     _RECOMMENDED = {
         "WEATHER_LAT": "Weather data will be for lat=0/lon=0 (Gulf of Guinea)",

@@ -1,37 +1,47 @@
-"""Pi-hole admin API client (v5 /admin/api.php)."""
+"""Pi-hole v6 API client."""
 from __future__ import annotations
-
-import logging
 
 import httpx
 
 from app.config import settings
 
-log = logging.getLogger(__name__)
+# One session is reused: Pi-hole v6 limits how many can exist at once.
+_sid: str | None = None
+
+
+async def _login(client: httpx.AsyncClient) -> None:
+    global _sid
+    resp = await client.post(
+        f"{settings.PIHOLE_URL}/api/auth",
+        json={"password": settings.PIHOLE_APP_PASSWORD},
+    )
+    if resp.status_code == 401:
+        raise RuntimeError("Pi-hole rejected the app password")
+    resp.raise_for_status()
+    _sid = resp.json()["session"]["sid"]
+
+
+async def _get(client: httpx.AsyncClient, path: str) -> dict:
+    url = f"{settings.PIHOLE_URL}{path}"
+    if _sid is None and settings.PIHOLE_APP_PASSWORD:
+        await _login(client)
+    resp = await client.get(url, headers={"X-FTL-SID": _sid} if _sid else {})
+    if resp.status_code == 401:
+        await _login(client)
+        resp = await client.get(url, headers={"X-FTL-SID": _sid or ""})
+    resp.raise_for_status()
+    return resp.json()
 
 
 async def fetch_status(client: httpx.AsyncClient) -> dict:
-    """Fetch Pi-hole summary stats."""
-    url = f"{settings.PIHOLE_URL}/admin/api.php"
-    params: dict[str, str] = {"summary": ""}
-    if settings.PIHOLE_API_TOKEN:
-        params["auth"] = settings.PIHOLE_API_TOKEN
-
-    resp = await client.get(url, params=params)
-    resp.raise_for_status()
-    data = resp.json()
-
-    # gravity_last_updated comes as an object with absolute/relative keys
-    gravity = data.get("gravity_last_updated", {})
-    if isinstance(gravity, dict):
-        gravity_ts = gravity.get("absolute")
-    else:
-        gravity_ts = None
-
+    """Fetch Pi-hole summary stats and whether blocking is on."""
+    summary = await _get(client, "/api/stats/summary")
+    blocking = await _get(client, "/api/dns/blocking")
+    queries = summary.get("queries", {})
     return {
-        "status": data.get("status", "unknown"),
-        "queries_today": int(data.get("dns_queries_today", 0)),
-        "blocked_today": int(data.get("ads_blocked_today", 0)),
-        "percent_blocked": float(data.get("ads_percentage_today", 0.0)),
-        "gravity_last_updated": gravity_ts,
+        "status": blocking.get("blocking", "unknown"),
+        "queries_today": int(queries.get("total", 0)),
+        "blocked_today": int(queries.get("blocked", 0)),
+        "percent_blocked": float(queries.get("percent_blocked", 0.0)),
+        "gravity_last_updated": summary.get("gravity", {}).get("last_update"),
     }

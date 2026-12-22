@@ -1,10 +1,56 @@
-# SmartPanel — Phase 1 Backend
+# SmartPanel
 
-A lightweight, cache-first local hub API designed for Raspberry Pi 3 Model B.
-Aggregates Homebridge, Pi-hole, network health, weather, and todos into a
-single fast API that will power an iPad wall dashboard.
+An always-on iPad wall dashboard and the cache-first hub behind it: weather and
+what to wear, lights, SEPTA departures from 30th Street, Sixers game nights and scores.
 
-## Quick Start
+## Run on the Windows mini PC
+
+1. Install Python 3.12 or newer, then in PowerShell:
+
+   ```powershell
+   git clone https://github.com/bryanygan/home-dashboard
+   cd home-dashboard
+   py -m venv venv
+   venv\Scripts\pip install -r requirements.txt
+   copy .env.example .env
+   notepad .env
+   ```
+
+2. Fill in `.env`:
+   - `HOMEBRIDGE_URL=http://localhost:8581`, `HOMEBRIDGE_USERNAME`, `HOMEBRIDGE_PASSWORD`
+   - `PIHOLE_URL` (your Raspberry Pi's address) and `PIHOLE_APP_PASSWORD`
+   - `LAT`, `LON`, `ROUTER_IP`, `WALK_MINUTES`
+3. In Homebridge, turn on **insecure mode** (Homebridge Settings). Without it lights can be read but not switched.
+4. In Pi-hole, create an app password: Settings, switch **Basic** to **Expert**, then Web interface / API.
+5. From an **administrator** PowerShell in the project folder:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1
+   ```
+
+   This starts the hub at boot and opens port 8100 to your home network. Logs are in `logs\`.
+
+## Set up the iPad
+
+1. In Safari open `http://<mini PC IP>:8100`.
+2. Share, then **Add to Home Screen**. Open it from that icon for full screen.
+3. Settings, Display & Brightness, **Auto-Lock: Never**, and leave it on power.
+
+Day mode runs from 06:00 and night mode from 20:00. Tap the clock to switch early.
+
+> **Anyone on your home network can view the dashboard and switch lights.**
+> Device authentication is planned. `SMARTPANEL_API_KEY` adds a shared key in the
+> meantime; open the page once as `http://<IP>:8100/#key=YOUR_KEY` before adding it to the Home Screen.
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+node --test tests/logic.test.mjs
+```
+
+## Run on Linux (Raspberry Pi)
 
 ### 1. Clone to Pi
 
@@ -37,7 +83,7 @@ sudo nano /etc/smartpanel.env
 
 **Required values to change:**
 - `HOMEBRIDGE_PASSWORD` — your Homebridge UI login password
-- `PIHOLE_API_TOKEN` — find at Pi-hole Admin > Settings > API > Show API token
+- `PIHOLE_APP_PASSWORD` — a Pi-hole v6 app password
 - `LAT` / `LON` — your location coordinates
 - `ROUTER_IP` — your LAN gateway (check with `ip route | grep default`)
 
@@ -80,12 +126,19 @@ sudo journalctl -u smartpanel -f
 | GET | `/healthz` | Health check, uptime, version, cache timestamps + errors |
 | GET | `/api/lights` | Cached light states |
 | POST | `/api/lights/{id}/toggle` | Toggle a light (live call) |
+| POST | `/api/lights/all_off` | Turn off the lights that are on |
+| GET | `/api/departures` | Next departures from 30th St and alerts |
+| GET | `/api/scores` | Sixers and Eagles |
+| GET | `/api/games` | Upcoming home games and leave-by plan |
+| POST, DELETE | `/api/games/{id}/going` | Mark a game you're attending |
 | POST | `/api/scenes/all_on` | Turn on all scene lights |
 | POST | `/api/scenes/movie` | Movie mode (off + on lists) |
 | GET | `/api/pihole` | Pi-hole stats |
 | GET | `/api/network` | Router/internet/DNS status |
 | GET | `/api/weather/today` | Weather summary + sunset |
 | GET | `/api/todos` | Todos from JSON file |
+
+Every non-GET request needs the header `X-SmartPanel: 1`.
 
 ### Authentication
 
@@ -121,13 +174,6 @@ All intervals are configurable via `REFRESH_*` env vars.
    ```
 5. Restart SmartPanel
 
-## Pi-hole API Token
-
-Navigate to Pi-hole Admin > Settings > API > Show API token, then set:
-```
-PIHOLE_API_TOKEN=your_token_here
-```
-
 ## Safe Defaults
 
 These defaults are tuned to avoid overloading Homebridge or Pi-hole on a
@@ -145,8 +191,8 @@ REFRESH_TODOS=30      # Local file read; mtime-checked so no-ops are free
 # --workers 1 is already set in the systemd unit
 
 # systemd memory guard (already in smartpanel.service)
-# MemoryHigh=60M    # soft limit — systemd reclaims aggressively
-# MemoryMax=80M     # hard limit — SIGTERM if exceeded
+# MemoryHigh=150M   # soft limit — systemd reclaims aggressively
+# MemoryMax=200M    # hard limit — SIGTERM if exceeded
 ```
 
 ## Performance Verification
@@ -157,7 +203,7 @@ Run these on the Pi after starting SmartPanel:
 # 1. Is the process running?
 ps aux | grep uvicorn
 
-# 2. Memory usage (RSS) — target: <60 MB
+# 2. Memory usage (RSS) — target: <150 MB (the daily timetable update is the peak)
 ps -o pid,rss,vsz,comm -p $(pgrep -f "uvicorn app.main")
 # RSS column is in KB — divide by 1024 for MB
 
@@ -185,11 +231,11 @@ curl -o /dev/null -s -w "weather: %{time_total}s\n" http://localhost:8100/api/we
 curl -o /dev/null -s -w "todos:   %{time_total}s\n" http://localhost:8100/api/todos
 
 # 8. Toggle a light (replace LIGHT_ID with a real uniqueId)
-curl -s -X POST http://localhost:8100/api/lights/LIGHT_ID/toggle | python3 -m json.tool
+curl -s -X POST -H "X-SmartPanel: 1" http://localhost:8100/api/lights/LIGHT_ID/toggle | python3 -m json.tool
 
 # 9. Scene test (only after configuring SCENE_*_IDS)
-curl -s -X POST http://localhost:8100/api/scenes/all_on | python3 -m json.tool
-curl -s -X POST http://localhost:8100/api/scenes/movie | python3 -m json.tool
+curl -s -X POST -H "X-SmartPanel: 1" http://localhost:8100/api/scenes/all_on | python3 -m json.tool
+curl -s -X POST -H "X-SmartPanel: 1" http://localhost:8100/api/scenes/movie | python3 -m json.tool
 
 # 10. With auth enabled (set SMARTPANEL_API_KEY=mysecret, restart)
 curl -s -H "X-API-KEY: mysecret" http://localhost:8100/api/lights | python3 -m json.tool
@@ -227,7 +273,7 @@ done | sort -rn | head -10
 # Run this every few minutes and compare
 ps -o pid,rss,vsz -p $(pgrep -f "uvicorn app.main")
 
-# If RSS exceeds 60 MB:
+# If RSS stays above 150 MB:
 # 1. Check REFRESH_* intervals aren't set too low (below safe defaults)
 # 2. Check if Homebridge is returning a huge accessory list
 #    curl -s http://localhost:8100/api/lights | python3 -c "import sys,json; print(len(json.load(sys.stdin)['data']))"

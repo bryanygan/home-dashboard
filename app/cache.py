@@ -28,7 +28,9 @@ class Cache:
         entry = self._store.get(key)
         if entry is None:
             return CacheEntry(error="not yet fetched").model_dump()
-        return entry.model_dump()
+        dumped = entry.model_dump()
+        dumped["data"] = entry.data  # the live object, so writes can update it
+        return dumped
 
     def set(self, key: str, data: Any) -> None:
         self._store[key] = CacheEntry(

@@ -43,7 +43,7 @@ async def get_lights():
 
 @router.post("/lights/{unique_id}/toggle")
 async def toggle_light(unique_id: str, request: Request):
-    client = request.app.state.http
+    client = request.app.state.homebridge
     try:
         result = await homebridge.toggle_light(client, unique_id)
         return result
@@ -53,11 +53,21 @@ async def toggle_light(unique_id: str, request: Request):
         raise HTTPException(status_code=502, detail=str(e))
 
 
+@router.post("/lights/all_off")
+async def all_off(request: Request):
+    client = request.app.state.homebridge
+    result = await homebridge.set_lights(
+        client, homebridge.lights_to_turn_off(), on=False
+    )
+    asyncio.create_task(_delayed_refresh(client))
+    return result
+
+
 @router.post("/scenes/all_on")
 async def scene_all_on(request: Request):
     if not _check_cooldown("all_on"):
         raise HTTPException(status_code=429, detail="Scene called too recently, try again in a few seconds")
-    client = request.app.state.http
+    client = request.app.state.homebridge
     ids = settings.SCENE_ALL_ON_IDS
     if not ids:
         raise HTTPException(
@@ -72,7 +82,7 @@ async def scene_all_on(request: Request):
 async def scene_movie(request: Request):
     if not _check_cooldown("movie"):
         raise HTTPException(status_code=429, detail="Scene called too recently, try again in a few seconds")
-    client = request.app.state.http
+    client = request.app.state.homebridge
 
     off_ids = settings.SCENE_MOVIE_OFF_IDS
     on_ids = settings.SCENE_MOVIE_ON_IDS

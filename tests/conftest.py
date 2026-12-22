@@ -1,0 +1,8 @@
+import os
+import sys
+
+# Tests must not depend on whatever is in a developer's .env
+os.environ["SMARTPANEL_TZ"] = "America/New_York"
+os.environ["SMARTPANEL_API_KEY"] = ""
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
