@@ -44,6 +44,18 @@ The Canvas feed can't tell whether you've submitted something, so **Done** hides
 
 Run `venv\Scripts\pip install -r requirements.txt` after updating.
 
+## Spotify (optional)
+
+Controls Spotify on your PC or phone from the night view. Needs Premium.
+
+1. At developer.spotify.com, create an app with the redirect URI `http://127.0.0.1:8888/callback`.
+2. Put its client ID in `.env` as `SPOTIFY_CLIENT_ID`.
+3. On the mini PC, run `venv\Scripts\python scripts\spotify_login.py` and approve in the browser.
+4. Restart the dashboard.
+
+Spotify ends the sign-in after six months; run step 3 again when the screen asks. A PC or phone
+only shows up while Spotify is running on it.
+
 ## Set up the iPad
 
 1. In Safari open `http://<mini PC IP>:8100`.
