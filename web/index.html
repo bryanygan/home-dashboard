@@ -21,6 +21,7 @@
         <div><span id="temp"></span> <span id="range" class="sub"></span></div>
         <div id="wear"></div>
         <div id="note" class="warn"></div>
+        <div id="tomorrow-first" class="sub"></div>
         <div id="weather-stale" class="stale"></div>
       </div>
     </section>
@@ -42,12 +43,37 @@
       <div id="game-list"></div>
     </section>
 
+    <section class="card" id="today" hidden>
+      <div id="events-block">
+        <h2>Today <span id="calendar-stale" class="stale"></span></h2>
+        <div id="events-list"></div>
+      </div>
+      <div id="todos-block">
+        <h2>Reminders <span id="todos-stale" class="stale"></span></h2>
+        <div id="todos-list"></div>
+        <div id="todos-error" class="warn" role="status"></div>
+      </div>
+    </section>
+
+    <section class="card" id="canvas" hidden>
+      <h2>Canvas <span id="canvas-stale" class="stale"></span></h2>
+      <div id="canvas-list"></div>
+      <div id="canvas-undo"></div>
+    </section>
+
     <section class="card" id="scores">
       <h2>Scores <span id="scores-stale" class="stale"></span></h2>
       <div id="scores-list"></div>
     </section>
   </main>
   <div id="banner" role="status"></div>
+
+  <form id="signin" hidden>
+    <label for="passcode">Passcode</label>
+    <input id="passcode" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off">
+    <button type="submit" class="go">Sign in</button>
+    <div id="signin-error" class="warn" role="alert"></div>
+  </form>
   <script type="module" src="app.js"></script>
 </body>
 </html>

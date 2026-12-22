@@ -13,12 +13,14 @@ from fastapi.staticfiles import StaticFiles
 from app.auth import verify_api_key
 from app.cache import cache
 from app.config import Settings, settings
+from app.safe import redact
 from app.routes import dashboard, health, lights
 from app.routes import network as network_routes
 from app.routes import pihole as pihole_routes
-from app.routes import todos as todos_routes
+from app.routes import day
 from app.routes import weather as weather_routes
-from app.services import homebridge, network, pihole, scores, todos, transit, weather
+from app.routes import session as session_routes
+from app.services import canvas, gcal, homebridge, network, pihole, scores, todos, transit, weather
 
 logging.basicConfig(
     level=logging.INFO,
@@ -48,8 +50,9 @@ async def _refresh_loop(
         except asyncio.CancelledError:
             break
         except Exception as e:
-            log.warning("Refresh %s failed: %s", key, e)
-            cache.set_error(key, str(e) or type(e).__name__)
+            message = redact(str(e) or type(e).__name__)
+            log.warning("Refresh %s failed: %s", key, message)
+            cache.set_error(key, message)
             wait = retry or min(interval, 60)  # e.g. booted before the router
         await asyncio.sleep(wait)
 
@@ -95,14 +98,6 @@ async def lifespan(app: FastAPI):
         ),
         asyncio.create_task(
             _refresh_loop(
-                "todos",
-                todos.read_todos,
-                settings.REFRESH_TODOS,
-                initial_delay=0,
-            )
-        ),
-        asyncio.create_task(
-            _refresh_loop(
                 "departures",
                 lambda: transit.fetch_departures(client),
                 30,
@@ -133,6 +128,16 @@ async def lifespan(app: FastAPI):
                 )
             )
         )
+
+    # Personal sources: each one only if it has a link or token
+    sources = {
+        "calendar": (lambda: gcal.fetch_events(client), settings.REFRESH_CALENDAR),
+        "canvas": (lambda: canvas.fetch_assignments(client), settings.REFRESH_CANVAS),
+        "todos": (lambda: todos.fetch_todos(client), settings.REFRESH_TODOS),
+    }
+    for key in day.panels():
+        fetcher, interval = sources[key]
+        tasks.append(asyncio.create_task(_refresh_loop(key, fetcher, interval, timeout=45.0)))
 
     # Placeholder for future fitness integration
     cache.set("fitness", {"placeholder": True})
@@ -166,8 +171,9 @@ app.include_router(lights.router)
 app.include_router(pihole_routes.router)
 app.include_router(network_routes.router)
 app.include_router(weather_routes.router)
-app.include_router(todos_routes.router)
+app.include_router(day.router)
 app.include_router(dashboard.router)
+app.include_router(session_routes.router)
 # Mounted last so it never shadows /api or /healthz
 app.mount("/", StaticFiles(directory=Path(__file__).parent.parent / "web", html=True), name="web")
 

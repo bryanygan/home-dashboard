@@ -1,12 +1,10 @@
 """When to leave for a Sixers home game, and which games you're going to."""
 from __future__ import annotations
 
-import json
-import os
 from datetime import datetime, timedelta
 
+from app import store
 from app.clock import tz
-from app.config import settings
 from app.services import timetable
 
 ARRIVE_EARLY = timedelta(minutes=30)
@@ -47,24 +45,12 @@ def plan(tt: dict, tip: datetime, now: datetime, walk_min: int) -> dict | None:
     return None
 
 
-def _path() -> str:
-    return os.path.join(settings.DATA_DIR, "going.json")
-
-
 def going_ids() -> set[str]:
-    try:
-        with open(_path(), encoding="utf-8") as f:
-            return set(json.load(f))
-    except (OSError, ValueError, TypeError):
-        return set()
+    return store.read_ids("going")
 
 
 def set_going(game_id: str, going: bool) -> None:
-    ids = going_ids()
-    ids.add(game_id) if going else ids.discard(game_id)
-    os.makedirs(settings.DATA_DIR, exist_ok=True)
-    with open(_path(), "w", encoding="utf-8") as f:
-        json.dump(sorted(ids), f)
+    store.set_id("going", game_id, going)
 
 
 def describe(games: list[dict], tt: dict | None, now: datetime, walk_min: int) -> list[dict]:

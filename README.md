@@ -29,6 +29,21 @@ what to wear, lights, SEPTA departures from 30th Street, Sixers game nights and 
 
    This starts the hub at boot and opens port 8100 to your home network. Logs are in `logs\`.
 
+## Your day (all optional)
+
+Add these to `.env`, then restart. A blank one simply has no panel. Treat the links like passwords.
+
+| Setting | Where to get it |
+|---|---|
+| `CALENDAR_URLS` | Google Calendar on the web: Settings, pick the calendar, Integrate calendar, **Secret address in iCal format**. Separate several with commas. |
+| `CANVAS_FEED_URL` | Canvas: Calendar, then **Calendar Feed** near the bottom right. |
+| `TODOIST_TOKEN` | Todoist: Settings, Integrations, Developer, API token. |
+| `DASHBOARD_PASSCODE` | Make one up. Each device asks for it once. |
+
+The Canvas feed can't tell whether you've submitted something, so **Done** hides it on the dashboard only.
+
+Run `venv\Scripts\pip install -r requirements.txt` after updating.
+
 ## Set up the iPad
 
 1. In Safari open `http://<mini PC IP>:8100`.
@@ -37,9 +52,9 @@ what to wear, lights, SEPTA departures from 30th Street, Sixers game nights and 
 
 Day mode runs from 06:00 and night mode from 20:00. Tap the clock to switch early.
 
-> **Anyone on your home network can view the dashboard and switch lights.**
-> Device authentication is planned. `SMARTPANEL_API_KEY` adds a shared key in the
-> meantime; open the page once as `http://<IP>:8100/#key=YOUR_KEY` before adding it to the Home Screen.
+Set `DASHBOARD_PASSCODE`: without it, anyone on your home network can view the dashboard
+and switch lights. Sign in once from the Home Screen icon. The connection is plain HTTP,
+so this keeps people out but does not encrypt what is sent.
 
 ## Tests
 
@@ -135,7 +150,12 @@ sudo journalctl -u smartpanel -f
 | GET | `/api/pihole` | Pi-hole stats |
 | GET | `/api/network` | Router/internet/DNS status |
 | GET | `/api/weather/today` | Weather summary + sunset |
-| GET | `/api/todos` | Todos from JSON file |
+| GET | `/api/todos` | Todoist tasks due today or overdue |
+| POST | `/api/todos/{id}/complete` | Complete a task |
+| GET | `/api/calendar` | Today's events |
+| GET | `/api/canvas` | Assignments due this week |
+| POST, DELETE | `/api/canvas/{id}/hide` | Hide or restore one |
+| GET, POST | `/api/session` | Sign-in state, sign in |
 
 Every non-GET request needs the header `X-SmartPanel: 1`.
 
@@ -156,7 +176,9 @@ Leave `SMARTPANEL_API_KEY` empty to disable auth (LAN-only testing).
 | Pi-hole | 30s | 5s |
 | Network | 60s | 8s |
 | Weather | 60 min | 10s |
-| Todos | 30s | 5s |
+| Todos | 60s | 45s |
+| Calendar | 5 min | 45s |
+| Canvas | 15 min | 45s |
 
 All intervals are configurable via `REFRESH_*` env vars.
 
@@ -184,7 +206,7 @@ REFRESH_LIGHTS=15     # Homebridge can bog down below ~10s
 REFRESH_PIHOLE=30     # Pi-hole API is fast but no need to hammer it
 REFRESH_NETWORK=60    # Pings are cheap but 60s is plenty for a dashboard
 REFRESH_WEATHER=3600  # Open-Meteo rate-limits at ~10k/day; 1h is fine
-REFRESH_TODOS=30      # Local file read; mtime-checked so no-ops are free
+REFRESH_TODOS=60      # Todoist
 
 # uvicorn — always use 1 worker on Pi 3B (each worker ~25-40 MB)
 # --workers 1 is already set in the systemd unit

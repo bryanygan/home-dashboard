@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  mode, nextSwitch, isStale, countdown, pollOutdated, makeGate, leaveText, gameDetail,
+  mode, nextSwitch, isStale, countdown, pollOutdated, makeGate, leaveText, gameDetail, upcoming, dueText, takeOut, tomorrowText,
 } from "../web/logic.js";
 
 const at = (h, m = 0) => new Date(2026, 11, 21, h, m);
@@ -65,4 +65,45 @@ test("a final from another day shows its date", () => {
   const game = (d) => ({ state: "post", detail: "Final", start: d.getTime() / 1000 });
   assert.equal(gameDetail(game(new Date(2026, 11, 19, 13)), now), "Final, Sat, Dec 19");
   assert.equal(gameDetail(game(new Date(2026, 11, 22, 1)), now), "Final");
+});
+
+test("ended events drop off, all-day ones stay", () => {
+  const now = new Date(2026, 11, 22, 12, 0).getTime();
+  const s = now / 1000;
+  const list = [
+    { title: "done", start: s - 7200, end: s - 3600, all_day: false },
+    { title: "now", start: s - 60, end: s + 60, all_day: false },
+    { title: "all", start: s - 40000, end: s + 40000, all_day: true },
+  ];
+  assert.deepEqual(upcoming(list, now).map((e) => e.title), ["now", "all"]);
+});
+
+test("due labels", () => {
+  const now = new Date(2026, 11, 22, 12, 0); // Tuesday
+  const s = (d, h = 0) => new Date(2026, 11, d, h).getTime() / 1000;
+  assert.equal(dueText(s(22), false, now), "Today");
+  assert.equal(dueText(s(22, 17), true, now), "Today 5:00");
+  assert.equal(dueText(s(23), false, now), "Tomorrow");
+  assert.equal(dueText(s(25), false, now), "Fri");
+  assert.equal(dueText(s(22, 9), true, now), "Overdue");
+  assert.equal(dueText(s(20), false, now), "Overdue");
+});
+
+test("ticking a task after a refresh removes that task, and can restore it", () => {
+  const items = [{ id: "a" }, { id: "b" }, { id: "c" }]; // fresh objects from a poll
+  const undoIt = takeOut(items, "a");
+  assert.deepEqual(items.map((i) => i.id), ["b", "c"]);
+  undoIt();
+  assert.deepEqual(items.map((i) => i.id), ["a", "b", "c"]);
+  assert.equal(takeOut(items, "gone"), null);
+  assert.equal(items.length, 3);
+});
+
+test("first tomorrow is only shown if it really is tomorrow, and marked if old", () => {
+  const now = new Date(2026, 11, 22, 22, 0);
+  const event = (d) => ({ title: "Class", start: new Date(2026, 11, d, 10).getTime() / 1000 });
+  assert.equal(tomorrowText(event(23), now, ""), "First tomorrow: 10:00 Class");
+  assert.equal(tomorrowText(event(23), now, "as of 2:12"), "First tomorrow: 10:00 Class (as of 2:12)");
+  assert.equal(tomorrowText(event(17), now, ""), "");
+  assert.equal(tomorrowText(null, now, ""), "");
 });
