@@ -5,6 +5,7 @@ import asyncio
 import logging
 import re
 import socket
+import sys
 import time
 
 from app.config import settings
@@ -12,22 +13,33 @@ from app.config import settings
 log = logging.getLogger(__name__)
 
 
+def ping_command(host: str, timeout: int, platform: str) -> list[str]:
+    if platform == "win32":
+        return ["ping", "-n", "1", "-w", str(timeout * 1000), host]
+    return ["ping", "-c", "1", "-W", str(timeout), host]
+
+
+def parse_ping(returncode: int, output: str, platform: str) -> dict:
+    # Windows exits 0 for "Destination host unreachable"; only a real reply has a TTL.
+    up = returncode == 0 and (platform != "win32" or "TTL=" in output)
+    if not up:
+        return {"up": False, "latency_ms": None}
+    match = re.search(r"time[=<]([\d.]+)", output)
+    return {"up": True, "latency_ms": float(match.group(1)) if match else None}
+
+
 async def _ping(host: str, timeout: int = 2) -> dict:
     """Ping a host once and return up/down + latency."""
     try:
         proc = await asyncio.create_subprocess_exec(
-            "ping", "-c", "1", "-W", str(timeout), host,
+            *ping_command(host, timeout, sys.platform),
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
         stdout, _ = await asyncio.wait_for(
             proc.communicate(), timeout=timeout + 2
         )
-        if proc.returncode == 0:
-            match = re.search(r"time[=<]([\d.]+)", stdout.decode())
-            latency = float(match.group(1)) if match else None
-            return {"up": True, "latency_ms": latency}
-        return {"up": False, "latency_ms": None}
+        return parse_ping(proc.returncode, stdout.decode(errors="replace"), sys.platform)
     except Exception as e:
         log.warning("Ping %s failed: %s", host, e)
         return {"up": False, "latency_ms": None}
