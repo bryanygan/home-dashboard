@@ -144,3 +144,21 @@ export function thingsToDo(outings, projects, now) {
   const length = Math.max(out.length, work.length);
   return Array.from({ length }, (_, i) => [out[i], work[i]]).flat().filter(Boolean);
 }
+
+function postBy(epochS, now) {
+  if (!epochS || epochS * 1000 < now.getTime()) return "";
+  const due = new Date(epochS * 1000);
+  const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((midnight(due) - midnight(now)) / 86400000);
+  if (days === 0) return "post today";
+  if (days === 1) return "post by tomorrow";
+  const options = days < 7 ? { weekday: "short" } : { month: "short", day: "numeric" };
+  return `post by ${due.toLocaleDateString("en-US", options)}`;
+}
+
+// event-tracker's ranking, from the top; the built-in list only when it has nothing.
+export function videoIdea(ideas, fallback, now, skips) {
+  if (!ideas?.length) return { text: pick(fallback, now, skips), note: "" };
+  const idea = ideas[skips % ideas.length];
+  return { text: idea.text, note: postBy(idea.post_by, now) };
+}

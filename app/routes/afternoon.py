@@ -1,6 +1,7 @@
 """The afternoon card: posting history and projects to pick up."""
 from __future__ import annotations
 
+import time
 from datetime import date, timedelta
 
 from fastapi import APIRouter
@@ -11,6 +12,7 @@ from app.config import settings
 
 router = APIRouter(prefix="/api")
 _POSTED = "tiktok_posted"  # ISO dates, ticked by hand
+_IDEAS_EXPIRE = 6 * 3600  # if event-tracker stops answering
 
 
 def history(days: set[str], today: date) -> dict:
@@ -27,14 +29,23 @@ def history(days: set[str], today: date) -> dict:
     }
 
 
+def _tracker() -> tuple[list, set[str]]:
+    """(current ideas, dates it has a post logged for)"""
+    entry = cache.get("tracker") if settings.EVENT_TRACKER_URL else {"data": None}
+    if not entry["data"]:
+        return [], set()
+    fresh = time.time() - entry["updated_at"] < _IDEAS_EXPIRE
+    return (entry["data"]["ideas"] if fresh else []), set(entry["data"]["posted"])
+
+
 def _history() -> dict:
-    return history(store.read_ids(_POSTED), clock.now().date())
+    return history(store.read_ids(_POSTED) | _tracker()[1], clock.now().date())
 
 
 @router.get("/afternoon")
 async def get_afternoon():
     projects = cache.get("projects")["data"] if settings.GITHUB_USER else None
-    return {"tiktok": _history(), "projects": projects or []}
+    return {"tiktok": _history(), "projects": projects or [], "ideas": _tracker()[0]}
 
 
 @router.post("/posted")

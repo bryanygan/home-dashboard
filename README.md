@@ -60,7 +60,8 @@ only shows up while Spotify is running on it.
 
 From noon to 8pm the Home games spot shows a TikTok video idea, an "I posted" button and something
 to do. Set `GITHUB_USER` in `.env` to mix in your public repos. Edit the suggestions in
-`web/ideas.js`. It stays on the game if you've marked yourself going tonight.
+`web/ideas.js`. With `EVENT_TRACKER_URL=http://127.0.0.1:8765`, video ideas come from
+event-tracker's "What to post" list instead, and a post logged there ticks "I posted". It stays on the game if you've marked yourself going tonight.
 
 ## Set up the iPad
 

@@ -22,7 +22,7 @@ from app.routes import afternoon
 from app.routes import weather as weather_routes
 from app.routes import session as session_routes
 from app.routes import spotify as spotify_routes
-from app.services import canvas, gcal, homebridge, network, pihole, projects, scores, todos, transit, weather
+from app.services import canvas, gcal, homebridge, network, pihole, projects, scores, todos, tracker, transit, weather
 
 logging.basicConfig(
     level=logging.INFO,
@@ -144,6 +144,11 @@ async def lifespan(app: FastAPI):
     if settings.GITHUB_USER:  # every 6 hours is plenty, and well within GitHub's limits
         tasks.append(asyncio.create_task(_refresh_loop(
             "projects", lambda: projects.fetch_projects(client), 6 * 3600, timeout=15.0, retry=900,
+        )))
+
+    if settings.EVENT_TRACKER_URL:
+        tasks.append(asyncio.create_task(_refresh_loop(
+            "tracker", lambda: tracker.fetch_tracker(client), 900, timeout=75.0, initial_delay=5, retry=120,
         )))
 
     # Placeholder for future fitness integration

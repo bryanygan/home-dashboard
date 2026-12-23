@@ -154,3 +154,6 @@ body.day.has-day.has-afternoon { --rows: 180px 1fr 1fr; }
 body.day.has-day.has-afternoon #departures .row { padding: 3px 0; }
 .suggest.do { display: flex; align-items: center; gap: 8px; border-top: 1px solid #ffffff14; padding-top: 6px; }
 .suggest.do > div { flex: 1; min-width: 0; }
+/* Drafted hooks can be long */
+#video-idea { overflow-wrap: anywhere; }
+.suggest:first-of-type > div:first-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }

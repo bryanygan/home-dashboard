@@ -1,5 +1,5 @@
 import {
-  mode, nextSwitch, isStale, clockText, countdown, pollOutdated, makeGate, leaveText, gameDetail, upcoming, dueText, takeOut, tomorrowText, progressPercent, pickDevice, renewText, needsTransfer, inAfternoon, pick, outingsFor, thingsToDo,
+  mode, nextSwitch, isStale, clockText, countdown, pollOutdated, makeGate, leaveText, gameDetail, upcoming, dueText, takeOut, tomorrowText, progressPercent, pickDevice, renewText, needsTransfer, inAfternoon, pick, outingsFor, thingsToDo, videoIdea,
 } from "./logic.js";
 import { VIDEO_IDEAS, OUTINGS } from "./ideas.js";
 
@@ -565,11 +565,12 @@ function renderAfternoon() {
   document.body.classList.toggle("has-afternoon", show);
   if (!show) return;
   const { posted_today: done, days_since: since, streak } = data.tiktok;
-  $("video-idea").textContent = pick(VIDEO_IDEAS, now, ideaSkips);
+  const idea = videoIdea(data.ideas, VIDEO_IDEAS, now, ideaSkips);
+  $("video-idea").textContent = idea.text;
   $("posted").textContent = done ? "Posted ✓" : "I posted";
   $("posted").classList.toggle("yes", done);
-  $("streak").textContent = streak > 1 ? `${streak} day streak`
-    : !done && since > 1 ? `${since} days since` : "";
+  $("streak").textContent = !done && idea.note ? idea.note
+    : streak > 1 ? `${streak} day streak` : !done && since > 1 ? `${since} days since` : "";
   const things = thingsToDo(outingsFor(OUTINGS, state.weather?.data), data.projects, now);
   $("thing").textContent = pick(things, now, thingSkips);
   $("afternoon-error").textContent = afternoonError;

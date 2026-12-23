@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  mode, nextSwitch, isStale, countdown, pollOutdated, makeGate, leaveText, gameDetail, upcoming, dueText, takeOut, tomorrowText, progressPercent, pickDevice, renewText, needsTransfer, inAfternoon, pick, outingsFor, thingsToDo,
+  mode, nextSwitch, isStale, countdown, pollOutdated, makeGate, leaveText, gameDetail, upcoming, dueText, takeOut, tomorrowText, progressPercent, pickDevice, renewText, needsTransfer, inAfternoon, pick, outingsFor, thingsToDo, videoIdea,
 } from "../web/logic.js";
 
 const at = (h, m = 0) => new Date(2026, 11, 21, h, m);
@@ -176,4 +176,20 @@ test("outings and projects take turns", () => {
     ["x", "Work on app (last touched today)", "y", "Work on site (last touched 3 weeks ago)", "z"]);
   assert.deepEqual(thingsToDo([], [repo("a", 1), repo("b", 9), repo("c", 90)], now),
     ["Work on a (last touched yesterday)", "Work on b (last touched 9 days ago)", "Work on c (last touched 3 months ago)"]);
+});
+
+test("the tracker's top idea comes first, built-in ones when it has none", () => {
+  const now = new Date(2026, 11, 22, 13);
+  const thursday = new Date(2026, 11, 24, 12).getTime() / 1000;
+  const ideas = [{ text: "top", post_by: thursday }, { text: "second", post_by: null }];
+  assert.deepEqual(videoIdea(ideas, ["own"], now, 0), { text: "top", note: "post by Thu" });
+  assert.deepEqual(videoIdea(ideas, ["own"], now, 1), { text: "second", note: "" });
+  assert.equal(videoIdea(ideas, ["own"], now, 2).text, "top");
+  assert.deepEqual(videoIdea([], ["own"], now, 0), { text: "own", note: "" });
+  assert.deepEqual(videoIdea(undefined, ["own"], now, 3), { text: "own", note: "" });
+  const at = (d) => videoIdea([{ text: "t", post_by: d.getTime() / 1000 }], [], now, 0).note;
+  assert.equal(at(new Date(2026, 11, 22, 18)), "post today");
+  assert.equal(at(new Date(2026, 11, 23, 9)), "post by tomorrow");
+  assert.equal(at(new Date(2026, 11, 22, 9)), "");
+  assert.equal(at(new Date(2027, 0, 15, 9)), "post by Jan 15");
 });
