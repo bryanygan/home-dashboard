@@ -1,4 +1,8 @@
 /* Everything you're likely to tweak is in this first block. */
+@font-face {
+  font-family: "DM Sans"; font-weight: 100 1000; font-display: swap;
+  src: url("fonts/dm-sans.woff2") format("woff2");
+}
 body.day {
   --bg: #0f1720; --card: #19242f; --text: #eef3f8; --muted: #8fa3b8;
   --accent: #ffb454; --on-accent: #1b1206;
@@ -17,7 +21,8 @@ body.night {
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body {
   background: var(--bg); color: var(--text); overflow: hidden;
-  font: 18px/1.3 -apple-system, "SF Pro Display", "Segoe UI", sans-serif;
+  font: 18px/1.3 "DM Sans", -apple-system, "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums; /* times and countdowns don't jiggle */
   -webkit-user-select: none; user-select: none;
 }
 main {
