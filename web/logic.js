@@ -114,3 +114,51 @@ export function renewText(days) {
 export function needsTransfer(data) {
   return Boolean(data?.playing || data?.track);
 }
+
+export function inAfternoon(now) {
+  return now.getHours() >= 12 && now.getHours() < NIGHT_START;
+}
+
+// The same pick all day; "Another" moves along.
+export function pick(list, now, skips) {
+  const day = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
+  return list[(day + skips) % list.length];
+}
+
+export function outingsFor(outings, weather) {
+  const bad = weather && (weather.precip_probability >= 50 || weather.high_f < 45);
+  return bad ? outings.filter((o) => !o.outdoor) : outings;
+}
+
+function ago(epochS, now) {
+  const days = Math.floor((now.getTime() / 1000 - epochS) / 86400);
+  if (days < 1) return "today";
+  if (days === 1) return "yesterday";
+  if (days < 14) return `${days} days ago`;
+  return days < 60 ? `${Math.floor(days / 7)} weeks ago` : `${Math.floor(days / 30)} months ago`;
+}
+
+export function thingsToDo(outings, projects, now) {
+  const work = projects.map((p) => `Work on ${p.name} (last touched ${ago(p.pushed_at, now)})`);
+  const out = outings.map((o) => o.text);
+  const length = Math.max(out.length, work.length);
+  return Array.from({ length }, (_, i) => [out[i], work[i]]).flat().filter(Boolean);
+}
+
+function postBy(epochS, now) {
+  if (!epochS || epochS * 1000 < now.getTime()) return "";
+  const due = new Date(epochS * 1000);
+  const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((midnight(due) - midnight(now)) / 86400000);
+  if (days === 0) return "post today";
+  if (days === 1) return "post by tomorrow";
+  const options = days < 7 ? { weekday: "short" } : { month: "short", day: "numeric" };
+  return `post by ${due.toLocaleDateString("en-US", options)}`;
+}
+
+// event-tracker's ranking, from the top; the built-in list only when it has nothing.
+export function videoIdea(ideas, fallback, now, skips) {
+  if (!ideas?.length) return { text: pick(fallback, now, skips), note: "" };
+  const idea = ideas[skips % ideas.length];
+  return { text: idea.text, note: postBy(idea.post_by, now) };
+}

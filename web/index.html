@@ -39,8 +39,26 @@
     </section>
 
     <section class="card" id="game">
-      <h2>Home games <span id="game-stale" class="stale"></span></h2>
+      <h2>Home games <span id="game-stale" class="stale"></span>
+        <button type="button" id="to-ideas" class="swap" hidden>Ideas</button></h2>
       <div id="game-list"></div>
+    </section>
+
+    <section class="card" id="afternoon" hidden>
+      <h2>This afternoon <button type="button" id="to-games" class="swap">Games</button></h2>
+      <div class="suggest">
+        <div><span class="sub">Film:</span> <span id="video-idea"></span></div>
+        <div class="actions">
+          <button type="button" id="posted" class="go"></button>
+          <button type="button" id="next-idea" class="go">Another</button>
+          <span id="streak" class="sub"></span>
+        </div>
+      </div>
+      <div class="suggest do">
+        <div id="thing"></div>
+        <button type="button" id="next-thing" class="go" aria-label="Something else">↻</button>
+      </div>
+      <div id="afternoon-error" class="warn" role="status"></div>
     </section>
 
     <section class="card" id="today" hidden>

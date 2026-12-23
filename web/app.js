@@ -1,6 +1,7 @@
 import {
-  mode, nextSwitch, isStale, clockText, countdown, pollOutdated, makeGate, leaveText, gameDetail, upcoming, dueText, takeOut, tomorrowText, progressPercent, pickDevice, renewText, needsTransfer,
+  mode, nextSwitch, isStale, clockText, countdown, pollOutdated, makeGate, leaveText, gameDetail, upcoming, dueText, takeOut, tomorrowText, progressPercent, pickDevice, renewText, needsTransfer, inAfternoon, pick, outingsFor, thingsToDo, videoIdea,
 } from "./logic.js";
+import { VIDEO_IDEAS, OUTINGS } from "./ideas.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -525,6 +526,56 @@ function renderSpotify() {
   $("sp-playlists").replaceChildren(...playlists.map((p) => chip(p.name, false, () => playPlaylist(p.uri))));
 }
 
+// ---- Afternoon -----------------------------------------------------------
+let gamesInstead = false;
+let ideaSkips = 0;
+let thingSkips = 0;
+let postedBusy = false;
+let afternoonError = "";
+
+$("to-games").onclick = () => { gamesInstead = true; render(); };
+$("to-ideas").onclick = () => { gamesInstead = false; render(); };
+$("next-idea").onclick = () => { ideaSkips++; render(); };
+$("next-thing").onclick = () => { thingSkips++; render(); };
+$("posted").onclick = async () => {
+  const data = state.afternoon;
+  if (!data || postedBusy) return;
+  postedBusy = true;
+  try {
+    data.tiktok = await api("/api/posted", data.tiktok.posted_today ? "DELETE" : "POST");
+    afternoonError = "";
+  } catch {
+    afternoonError = "Couldn't save that";
+    setTimeout(() => { afternoonError = ""; render(); }, 8000);
+  }
+  postedBusy = false;
+  render();
+};
+
+function renderAfternoon() {
+  const now = new Date();
+  const data = state.afternoon;
+  const open = !document.body.classList.contains("night") && inAfternoon(now) && !wiped() && Boolean(data);
+  // Tonight's game wins: it has the time to leave
+  const going = Array.isArray(state.games) && state.games.some((g) => g.today && g.going);
+  const show = open && !gamesInstead && !going;
+  $("afternoon").hidden = !show;
+  $("game").hidden = show;
+  $("to-ideas").hidden = !(open && !show);
+  document.body.classList.toggle("has-afternoon", show);
+  if (!show) return;
+  const { posted_today: done, days_since: since, streak } = data.tiktok;
+  const idea = videoIdea(data.ideas, VIDEO_IDEAS, now, ideaSkips);
+  $("video-idea").textContent = idea.text;
+  $("posted").textContent = done ? "Posted ✓" : "I posted";
+  $("posted").classList.toggle("yes", done);
+  $("streak").textContent = !done && idea.note ? idea.note
+    : streak > 1 ? `${streak} day streak` : !done && since > 1 ? `${since} days since` : "";
+  const things = thingsToDo(outingsFor(OUTINGS, state.weather?.data), data.projects, now);
+  $("thing").textContent = pick(things, now, thingSkips);
+  $("afternoon-error").textContent = afternoonError;
+}
+
 function renderBanner() {
   const pihole = state.pihole;
   let text = "";
@@ -544,6 +595,7 @@ function render() {
   renderToday();
   renderCanvas();
   renderSpotify();
+  renderAfternoon();
   renderTomorrow();
   renderBanner();
 }
@@ -569,6 +621,7 @@ async function start() {
   poll("scores", "/api/scores", 15);
   poll("games", "/api/games", 10);
   poll("pihole", "/api/pihole", 60);
+  poll("afternoon", "/api/afternoon", 60);
   if (panels.includes("calendar")) poll("calendar", "/api/calendar", 60);
   if (panels.includes("canvas")) poll("canvas", "/api/canvas", 60);
   if (panels.includes("todos")) poll("todos", "/api/todos", 15);

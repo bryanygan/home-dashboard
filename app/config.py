@@ -77,6 +77,11 @@ class Settings:
     SPOTIFY_CLIENT_ID: str = os.getenv("SPOTIFY_CLIENT_ID", "")
     SPOTIFY_PLAYLISTS: list[str] = _csv_list("SPOTIFY_PLAYLISTS")
 
+    # --- Afternoon card (blank means no project suggestions) ---
+    GITHUB_USER: str = os.getenv("GITHUB_USER", "")
+    # event-tracker on this PC, for video ideas (blank uses the built-in ones)
+    EVENT_TRACKER_URL: str = os.getenv("EVENT_TRACKER_URL", "")
+
     # --- Scene light IDs (comma-separated Homebridge uniqueIds) ---
     SCENE_ALL_ON_IDS: list[str] = _csv_list("SCENE_ALL_ON_IDS")
     SCENE_MOVIE_OFF_IDS: list[str] = _csv_list("SCENE_MOVIE_OFF_IDS")
