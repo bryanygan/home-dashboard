@@ -140,3 +140,17 @@ body.day.has-day .alert { padding-top: 6px; white-space: nowrap; overflow: hidde
 #signin { position: fixed; inset: 0; z-index: 2; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
 #signin input { font: inherit; font-size: 24px; width: 280px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--muted); background: var(--card); color: var(--text); -webkit-user-select: text; user-select: text; }
 #signin .go { min-width: 280px; }
+
+/* The afternoon card shares the games spot */
+body.night #afternoon { display: none; }
+#afternoon { grid-area: game; display: flex; flex-direction: column; gap: 6px; padding-top: 12px; padding-bottom: 10px; }
+#afternoon h2 { margin: 0; align-items: center; }
+h2 .swap { font-size: 14px; min-height: 32px; margin: -8px 0; padding: 0 4px; text-decoration: underline; margin-left: auto; }
+.suggest { font-size: 15px; }
+.actions { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+#afternoon .go { min-width: 76px; }
+#afternoon #next-thing { min-width: 48px; flex: none; font-size: 20px; }
+body.day.has-day.has-afternoon { --rows: 180px 1fr 1fr; }
+body.day.has-day.has-afternoon #departures .row { padding: 3px 0; }
+.suggest.do { display: flex; align-items: center; gap: 8px; border-top: 1px solid #ffffff14; padding-top: 6px; }
+.suggest.do > div { flex: 1; min-width: 0; }

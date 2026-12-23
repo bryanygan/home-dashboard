@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  mode, nextSwitch, isStale, countdown, pollOutdated, makeGate, leaveText, gameDetail, upcoming, dueText, takeOut, tomorrowText, progressPercent, pickDevice, renewText, needsTransfer,
+  mode, nextSwitch, isStale, countdown, pollOutdated, makeGate, leaveText, gameDetail, upcoming, dueText, takeOut, tomorrowText, progressPercent, pickDevice, renewText, needsTransfer, inAfternoon, pick, outingsFor, thingsToDo,
 } from "../web/logic.js";
 
 const at = (h, m = 0) => new Date(2026, 11, 21, h, m);
@@ -140,4 +140,40 @@ test("choosing a device moves anything that is playing, even without track detai
   assert.equal(needsTransfer({ playing: false, track: { title: "x" } }), true);
   assert.equal(needsTransfer({ playing: false, track: null }), false);
   assert.equal(needsTransfer(undefined), false);
+});
+
+test("the afternoon card runs from noon until night", () => {
+  assert.equal(inAfternoon(at(11, 59)), false);
+  assert.equal(inAfternoon(at(12)), true);
+  assert.equal(inAfternoon(at(19, 59)), true);
+  assert.equal(inAfternoon(at(20)), false);
+});
+
+test("an idea per day, and Another moves to the next", () => {
+  const list = ["a", "b", "c"];
+  const day = new Date(2026, 11, 22, 13);
+  const first = pick(list, day, 0);
+  assert.equal(pick(list, new Date(2026, 11, 22, 19), 0), first);
+  assert.notEqual(pick(list, new Date(2026, 11, 23, 13), 0), first);
+  assert.notEqual(pick(list, day, 1), first);
+  assert.equal(pick(list, day, 3), first);
+  assert.equal(pick([], day, 0), undefined);
+});
+
+test("bad weather keeps you indoors", () => {
+  const list = [{ text: "walk", outdoor: true }, { text: "shop", outdoor: false }];
+  const names = (w) => outingsFor(list, w).map((o) => o.text);
+  assert.deepEqual(names({ precip_probability: 10, high_f: 70 }), ["walk", "shop"]);
+  assert.deepEqual(names({ precip_probability: 60, high_f: 70 }), ["shop"]);
+  assert.deepEqual(names({ precip_probability: 0, high_f: 38 }), ["shop"]);
+  assert.deepEqual(names(undefined), ["walk", "shop"]);
+});
+
+test("outings and projects take turns", () => {
+  const now = new Date(2026, 11, 22, 13);
+  const repo = (name, days) => ({ name, pushed_at: now.getTime() / 1000 - days * 86400 });
+  assert.deepEqual(thingsToDo([{ text: "x" }, { text: "y" }, { text: "z" }], [repo("app", 0), repo("site", 21)], now),
+    ["x", "Work on app (last touched today)", "y", "Work on site (last touched 3 weeks ago)", "z"]);
+  assert.deepEqual(thingsToDo([], [repo("a", 1), repo("b", 9), repo("c", 90)], now),
+    ["Work on a (last touched yesterday)", "Work on b (last touched 9 days ago)", "Work on c (last touched 3 months ago)"]);
 });

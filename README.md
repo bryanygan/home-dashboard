@@ -56,6 +56,12 @@ Controls Spotify on your PC or phone from the night view. Needs Premium.
 Spotify ends the sign-in after six months; run step 3 again when the screen asks. A PC or phone
 only shows up while Spotify is running on it.
 
+## Afternoon card
+
+From noon to 8pm the Home games spot shows a TikTok video idea, an "I posted" button and something
+to do. Set `GITHUB_USER` in `.env` to mix in your public repos. Edit the suggestions in
+`web/ideas.js`. It stays on the game if you've marked yourself going tonight.
+
 ## Set up the iPad
 
 1. In Safari open `http://<mini PC IP>:8100`.
